@@ -40,7 +40,7 @@ async function getJSON(url, { timeout = 8000 } = {}) {
 
 const numeric = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-/** readsb/tar1090 JSON — shared by adsb.lol, airplanes.live, adsb.fi and your own receiver. */
+/** readsb/tar1090 JSON — shared by adsb.lol, adsb.fi and your own receiver. */
 function normalizeReadsb(ac) {
   return {
     hex: ac.hex?.trim().toLowerCase(),
@@ -96,20 +96,14 @@ const bbox = (lat, lon, nm) => {
 const SOURCES = [
   {
     name: "adsb.lol",
-    minIntervalMs: 1000,
+    minIntervalMs: 180000, // 500 requests a day without a key
     url: (lat, lon, r) => `https://api.adsb.lol/v2/point/${lat}/${lon}/${r}`,
-    parse: (d) => (d.ac ?? []).map(normalizeReadsb),
-  },
-  {
-    name: "airplanes.live",
-    minIntervalMs: 1000, // documented hard limit: 1 req/sec
-    url: (lat, lon, r) => `https://api.airplanes.live/v2/point/${lat}/${lon}/${r}`,
     parse: (d) => (d.ac ?? []).map(normalizeReadsb),
   },
   {
     name: "adsb.fi",
     minIntervalMs: 1000,
-    url: (lat, lon, r) => `https://opendata.adsb.fi/api/v2/lat/${lat}/lon/${lon}/dist/${r}`,
+    url: (lat, lon, r) => `https://opendata.adsb.fi/api/v3/lat/${lat}/lon/${lon}/dist/${r}`,
     parse: (d) => (d.aircraft ?? d.ac ?? []).map(normalizeReadsb),
   },
   {

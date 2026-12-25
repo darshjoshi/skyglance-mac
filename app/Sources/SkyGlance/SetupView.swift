@@ -357,7 +357,7 @@ struct SetupView: View {
 
     /// Debounced: someone typing a coordinate produces a valid one several times
     /// on the way to the one they mean, and each would otherwise be a request to
-    /// three volunteer services.
+    /// the volunteer services.
     private func checkCoverage(after delay: Duration = .milliseconds(700)) {
         coverageProbe?.cancel()
         guard case .success(let coordinate) = LocationInput.parse(text) else {

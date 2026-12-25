@@ -31,7 +31,7 @@ below 10° elevation**, which a linear projection crushes into the outer 11% of 
 **It interrupts you rarely, and honestly.** Four things earn an alert: rare or unusual types,
 helicopters, anything big and low, and emergency squawks. A budget caps how often, with per-category
 lanes so a busy morning of routine arrivals cannot spend the whole day and silently drop a 747 at
-noon. If it is too dark or too overcast to see, the alert says *"passed overhead · too dark to see"*
+noon. If it is too dark or too overcast to see, the alert says *"passing nearby · too dark to see"*
 rather than telling you to look at nothing.
 
 **Alerts arrive as a card that unfolds from the menu bar.** Not a banner in the corner — the
@@ -128,9 +128,10 @@ Both are changeable later from **Settings…** in the panel.
 
 ## How it works
 
-Three independent ADS-B feeds are polled every three seconds and **merged**, not failed over —
-unioned by ICAO hex with the freshest position winning. Measured, that is worth about 15% more
-aircraft than any single source, and it means one going down is invisible to you.
+adsb.fi is polled every three seconds. When it fails, or hears nothing where you are, adsb.lol
+stands in: asked every 30 seconds, with each aircraft carried forward along its track in between.
+adsb.lol allows only 500 requests a day without a key, so it cannot be polled continuously. The one-off
+coverage check in setup asks both and merges them by ICAO hex, freshest position winning.
 
 Each source has its own rate limiter (1 req/sec) and a circuit breaker that opens for 30 seconds
 after three consecutive failures. When everything is down the app says so; a quiet sky and a broken
@@ -139,8 +140,8 @@ building this were a failure state that looked exactly like a normal one, and th
 up in [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Enrichment (routes, aircraft types, photographs) happens **only** when you select an aircraft or an
-alert fires — never for a whole list on every poll — and results are cached permanently, including
-misses.
+alert fires — never for a whole list on every poll — and results are cached permanently. An aircraft
+the databases do not know is asked for again after a week.
 
 More depth: [architecture](docs/ARCHITECTURE.md) · [the geometry](docs/OVERHEAD-DETECTION.md) ·
 [the free stack](docs/FREE-STACK.md) · [what every source costs](docs/COVERAGE-AND-COST.md) ·
@@ -154,9 +155,8 @@ Every one is free, keyless, and run by volunteers.
 
 | Source | Provides | Terms |
 |---|---|---|
-| [adsb.lol](https://www.adsb.lol) | Live positions | **ODbL 1.0** — attribution required |
-| [airplanes.live](https://airplanes.live) | Live positions | Non-commercial |
-| [adsb.fi](https://adsb.fi) | Live positions | Community-run |
+| [adsb.fi](https://adsb.fi) | Live positions | Personal, non-commercial |
+| [adsb.lol](https://www.adsb.lol) | Live positions, when adsb.fi has none | **ODbL 1.0** — attribution required |
 | [adsbdb.com](https://www.adsbdb.com) | Types and routes | Free |
 | [hexdb.io](https://hexdb.io) | Types and routes (fallback) | Free |
 | [planespotters.net](https://www.planespotters.net) | Photographs | Photographer credit required |
@@ -174,7 +174,7 @@ There is no account, no analytics, no telemetry, and no server of mine anywhere 
 "what is flying over *me*" cannot be answered without telling somebody roughly where you are, and
 you should know exactly who gets what.
 
-**Your location goes to four third parties.** The three ADS-B feeds need a search centre, and
+**Your location goes to three third parties.** The two ADS-B feeds need a search centre, and
 Open-Meteo needs one to say whether it is cloudy. That is unavoidable — it is how these keyless APIs
 work.
 

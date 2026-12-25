@@ -77,7 +77,9 @@ public struct Sighting: Identifiable, Sendable {
     public let typeCode: String?
     public let description: String?
     public let coordinate: Coordinate
+    /// 0 when the aircraft reports no altitude; `altitudeIsKnown` tells the two apart.
     public let altitudeFeet: Double
+    public let altitudeIsKnown: Bool
     public let groundSpeedKnots: Double?
     public let trackDegrees: Double?
 
@@ -119,6 +121,7 @@ extension Sighting {
         self.description = a.description
         self.coordinate = coordinate
         self.altitudeFeet = altitudeFeet
+        self.altitudeIsKnown = a.altitudeFeet != nil
         self.groundSpeedKnots = a.groundSpeedKnots
         self.trackDegrees = a.trackDegrees
         self.groundDistanceKm = groundKm

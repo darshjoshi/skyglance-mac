@@ -4,6 +4,11 @@ Companion to [RESEARCH.md](./RESEARCH.md) (landscape) and [COVERAGE-AND-COST.md]
 (measured coverage). This document is about the *engineering*: a working backend, running, with
 measured failure behaviour.
 
+> **Changed since this was measured (checked 2026-12-25).** airplanes.live now requires a paid key and
+> answers 403 without one. adsb.lol allows 500 requests a day per IP address without a key, about ten a
+> minute, and at most a 250 nm radius. adsb.fi has moved to `/api/v3` and is for personal, non-commercial
+> use. The app polls adsb.fi and keeps adsb.lol in reserve. The measurements below are kept as they were.
+
 Reference implementation: [`server.mjs`](../reference/server.mjs) — one file, **zero dependencies**, Node 18+.
 
 ---

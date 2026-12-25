@@ -54,6 +54,6 @@ way to verify that independently, and the app makes no claim to.
 ## What the app does not do
 
 No account, no analytics, no telemetry, no crash reporting, no server operated by me. It makes no
-outbound connection except to the seven services listed in the README, opens no listening port,
+outbound connection except to the six services listed in the README, opens no listening port,
 requests no entitlement beyond location and notifications, and installs nothing that runs at
 startup unless you enable Launch at Login yourself.
