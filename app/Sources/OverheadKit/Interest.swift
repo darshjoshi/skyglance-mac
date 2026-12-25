@@ -98,7 +98,7 @@ public struct InterestScorer: Sendable {
 
         // Big and low: an airliner on approach is enormous and unmistakable even
         // at a shallow angle, which is exactly what a pure elevation rule misses.
-        if enabledCategories.contains(.bigAndLow), s.isLarge,
+        if enabledCategories.contains(.bigAndLow), s.isLarge, s.altitudeIsKnown,
            s.altitudeFeet <= 4000, s.slantRangeKm <= 8 {
             let lowness = 1 - min(1, s.altitudeFeet / 4000)
             let closeness = 1 - min(1, s.slantRangeKm / 8)
@@ -109,7 +109,7 @@ public struct InterestScorer: Sendable {
 
         // Rotorcraft are constant near any city with a heliport, so only the genuinely close and low ones
         // clear the bar — otherwise this category alone would exhaust the budget.
-        if enabledCategories.contains(.rotorcraft), s.isRotorcraft,
+        if enabledCategories.contains(.rotorcraft), s.isRotorcraft, s.altitudeIsKnown,
            s.altitudeFeet <= 1500, s.slantRangeKm <= 5 {
             let lowness = 1 - min(1, s.altitudeFeet / 1500)
             let closeness = 1 - min(1, s.slantRangeKm / 5)
@@ -226,6 +226,37 @@ public extension AlertPolicy {
         ])
 }
 
+/// An aircraft that scored, and what it scored for.
+public struct AlertCandidate: Sendable {
+    public let sighting: Sighting
+    public let interest: Interest
+
+    public init(sighting: Sighting, interest: Interest) {
+        self.sighting = sighting
+        self.interest = interest
+    }
+
+    /// How long before its closest approach an aircraft is announced. Long enough to walk
+    /// to a window, short enough that the direction in the alert is still right.
+    public static let leadTime: TimeInterval = 60
+
+    /// Why now is the wrong moment to interrupt, or nil if it is the right one.
+    ///
+    /// Rare and military aircraft score at any distance, so without this a 747 is announced
+    /// 100 km out, as a direction to look in where there is nothing to see. Because one
+    /// aircraft alerts once a day, it would not be announced again when it arrived.
+    public var reasonToWait: String? {
+        guard interest.category != .emergency else { return nil }
+        guard sighting.isPlausiblyVisible else { return "too far away to see" }
+        guard let approach = sighting.closestApproach,
+              approach.secondsAway > Self.leadTime else { return nil }
+        // On a glide path that meets the ground first, it lands before it gets here, and
+        // waiting for the approach would miss it altogether.
+        guard approach.altitudeFeet > 0 else { return nil }
+        return "still approaching"
+    }
+}
+
 public struct AlertDecision: Sendable {
     public let shouldAlert: Bool
     public let suppressedBecause: String?
@@ -292,7 +323,7 @@ public final class AlertGovernor: @unchecked Sendable {
         // Keyed by category, not just aircraft: something that already alerted as
         // "big and low" and then starts squawking 7700 is new information.
         if dedupe.ids.contains(Self.key(s, interest)) {
-            return AlertDecision(shouldAlert: false, suppressedBecause: "already alerted today")
+            return AlertDecision(shouldAlert: false, suppressedBecause: Self.alreadyAlerted)
         }
         // Emergencies ignore budget, cadence and weather — that's the point of them.
         if interest.category != .emergency {
@@ -319,6 +350,30 @@ public final class AlertGovernor: @unchecked Sendable {
         }
         return AlertDecision(shouldAlert: true, suppressedBecause: nil)
     }
+
+    /// The best candidate that may alert now, or why none did.
+    ///
+    /// Every candidate is tried, highest score first. Judging only the top one meant that
+    /// an aircraft which had already alerted silenced everything else for as long as it
+    /// stayed in range.
+    public func choose(from candidates: [AlertCandidate], policy: AlertPolicy,
+                       conditions: SkyConditions?,
+                       now: Date = Date()) -> (chosen: AlertCandidate?, suppressedBecause: String?) {
+        var suppressions: [String] = []
+        for candidate in candidates.sorted(by: { $0.interest.score > $1.interest.score }) {
+            let decision = evaluate(candidate.sighting, interest: candidate.interest,
+                                    policy: policy, conditions: conditions, now: now)
+            guard let reason = decision.suppressedBecause ?? candidate.reasonToWait else {
+                return (candidate, nil)
+            }
+            // Having had its alert is not being held back, so it is not worth reporting.
+            guard reason != Self.alreadyAlerted else { continue }
+            suppressions.append("\(candidate.sighting.typeCode ?? candidate.sighting.label): \(reason)")
+        }
+        return (nil, suppressions.first)
+    }
+
+    private static let alreadyAlerted = "already alerted today"
 
     public func record(_ s: Sighting, interest: Interest, now: Date = Date()) {
         rolloverIfNeeded(now)
@@ -361,7 +416,7 @@ public func alertPresentation(for s: Sighting, interest: Interest,
         if let journey { parts.append(journey) }
         parts.append(obstruction)
         parts.append(contentsOf: position)
-        return AlertPresentation(title: "\(what) passed overhead",
+        return AlertPresentation(title: "\(what) passing \(s.isOverhead ? "overhead" : "nearby")",
                                  body: parts.joined(separator: " · "))
     }
 

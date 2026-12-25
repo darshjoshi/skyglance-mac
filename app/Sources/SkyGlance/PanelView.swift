@@ -371,14 +371,11 @@ struct DataSourcesSheet: View {
 
     private static let sources: [Source] = [
         .init(name: "adsb.lol", url: "https://www.adsb.lol",
-              gives: "Live aircraft positions",
+              gives: "Live aircraft positions, when adsb.fi has none",
               terms: "Open Database License (ODbL) 1.0"),
-        .init(name: "airplanes.live", url: "https://airplanes.live",
-              gives: "Live aircraft positions",
-              terms: "Free, non-commercial"),
         .init(name: "adsb.fi", url: "https://adsb.fi",
               gives: "Live aircraft positions",
-              terms: "Free, community-run"),
+              terms: "Free for personal, non-commercial use"),
         .init(name: "adsbdb.com", url: "https://www.adsbdb.com",
               gives: "Aircraft types and flight routes",
               terms: "Free, volunteer-run"),

@@ -118,25 +118,87 @@ final class EnrichmentModelTests: XCTestCase {
                                       photo: PhotoInfo(thumbnailURL: "u", link: "l",
                                                        photographer: "p")).isEmpty)
     }
+}
 
-    /// Negative results must persist, or an unknown callsign is re-requested on
-    /// every single tap — these are volunteer-run services.
-    func testCacheRoundTripsNegativeResults() throws {
-        struct CacheFile: Codable {
-            var aircraft: [String: AircraftInfo?]
-            var routes: [String: RouteInfo?]
-            var photos: [String: PhotoInfo?]
+/// What is remembered, and what is asked for again.
+final class EnrichmentCacheTests: XCTestCase {
+    private var directory: URL!
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("skyglance-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: directory) }
+
+    private func client(_ network: StubbedNetwork) -> EnrichmentClient {
+        EnrichmentClient(userAgent: network.userAgent, cacheDirectory: directory,
+                         configuration: network.configuration,
+                         now: { network.now })
+    }
+
+    private static let unknown = StubbedNetwork.Reply(status: 404, body: #"{"response":"unknown"}"#)
+    private static let known = StubbedNetwork.Reply(
+        body: #"{"response":{"aircraft":{"type":"747-400","registration":"G-CIVA"}}}"#)
+
+    /// These are volunteer-run services: an unknown aircraft must not be re-requested on
+    /// every tap, nor after a restart.
+    func testAGenuineMissSurvivesARestart() async {
+        let network = StubbedNetwork { $0.host == "api.planespotters.net"
+            ? .init(body: #"{"photos":[]}"#) : Self.unknown }
+        _ = await client(network).detail(hex: "abc123", callsign: "BAW1", registration: "G-CIVA")
+        let asked = network.hosts.count
+        XCTAssertEqual(asked, 5)   // two databases for each of two questions, and a photo
+        _ = await client(network).detail(hex: "abc123", callsign: "BAW1", registration: "G-CIVA")
+        XCTAssertEqual(network.hosts.count, asked)
+    }
+
+    func testAMissExpires() async {
+        let network = StubbedNetwork { _ in Self.unknown }
+        let enrichment = client(network)
+        let before = await enrichment.aircraft(hex: "abc123")
+        XCTAssertNil(before)
+        network.answer { _ in Self.known }
+        network.advance(6 * 86_400)
+        let early = await enrichment.aircraft(hex: "abc123")
+        XCTAssertNil(early)
+        network.advance(2 * 86_400)
+        let after = await enrichment.aircraft(hex: "abc123")
+        XCTAssertEqual(after?.registration, "G-CIVA")
+    }
+
+    /// One dropped connection used to make an aircraft unknown for good.
+    func testAnOutageIsNotRemembered() async {
+        let failures: [StubbedNetwork.Handler] = [
+            { _ in nil }, { _ in .init(status: 503) }, { _ in .init(status: 429) },
+            { _ in .init(body: "<html>busy</html>") },
+            // One database not knowing is no answer when the other could not be asked.
+            { $0.host == "hexdb.io" ? .init(status: 500) : Self.unknown },
+        ]
+        for (index, failure) in failures.enumerated() {
+            let network = StubbedNetwork(failure)
+            let enrichment = client(network)
+            let hex = "abc12\(index)"
+            let during = await enrichment.aircraft(hex: hex)
+            XCTAssertNil(during)
+            network.answer { _ in Self.known }
+            network.advance(5)
+            let after = await enrichment.aircraft(hex: hex)
+            XCTAssertEqual(after?.registration, "G-CIVA", "failure \(index) was remembered")
         }
-        let original = CacheFile(aircraft: ["deadbe": nil],
-                                 routes: ["ECJ80": nil],
-                                 photos: ["N800MA": PhotoInfo(thumbnailURL: "u", link: "l",
-                                                              photographer: "Keebird")])
-        let data = try JSONEncoder().encode(original)
-        let restored = try JSONDecoder().decode(CacheFile.self, from: data)
+    }
 
-        XCTAssertTrue(restored.routes.keys.contains("ECJ80"),
-                      "a known-miss must survive a restart so it is not re-fetched")
-        XCTAssertEqual(restored.photos["N800MA"]??.photographer, "Keebird")
-        XCTAssertTrue(restored.aircraft.keys.contains("deadbe"))
+    /// Files written by earlier versions hold a null for every outage.
+    func testNullsFromOlderVersionsAreAskedForAgain() async throws {
+        let old = #"{"aircraft":{"abc123":null,"def456":{"registration":"N1"}},"routes":{"BAW1":null},"photos":{}}"#
+        try Data(old.utf8).write(to: directory.appendingPathComponent("enrichment.json"))
+        let network = StubbedNetwork { _ in Self.known }
+        let enrichment = client(network)
+        let kept = await enrichment.aircraft(hex: "def456")
+        XCTAssertEqual(kept?.registration, "N1")
+        XCTAssertTrue(network.hosts.isEmpty)
+        let again = await enrichment.aircraft(hex: "abc123")
+        XCTAssertEqual(again?.registration, "G-CIVA")
     }
 }

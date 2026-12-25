@@ -40,12 +40,14 @@ let deadline = Date().addingTimeInterval(minutes * 60)
 print("Sampling for \(Int(minutes)) minutes…")
 while Date() < deadline {
     rounds += 1
-    let snapshot = await client.snapshot(around: observer, radiusNauticalMiles: 40)
+    let snapshot = await client.snapshot(around: observer, radiusNauticalMiles: 40, background: true)
     for s in snapshot.sightings {
         seenTotal.insert(s.id)
         guard profile.canSee(s) else { continue }
         seenVisible.insert(s.id)
-        guard let interest = scorer.score(s) else { continue }
+        // The same question the app asks before interrupting anyone.
+        guard let interest = scorer.score(s),
+              AlertCandidate(sighting: s, interest: interest).reasonToWait == nil else { continue }
         if let existing = qualifying[s.id], existing.0.score >= interest.score { continue }
         qualifying[s.id] = (interest, s)
     }

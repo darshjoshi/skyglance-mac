@@ -4,16 +4,21 @@ import XCTest
 private let observer = Coordinate(latitude: 51.47, longitude: -0.4543)
 private let kmPerDegreeLatitude = 111.195
 
-private func make(northKm: Double = 0, eastKm: Double = 0, altitudeFeet: Double,
+private func make(northKm: Double = 0, eastKm: Double = 0, altitudeFeet: Double?,
                   category: String? = nil, type: String? = nil,
                   squawk: String? = nil, dbFlags: Int? = nil,
-                  hex: String = "a1b2c3") -> Sighting {
+                  hex: String = "a1b2c3", knots: Double? = nil, track: Double? = nil,
+                  climb: Double? = nil) -> Sighting {
     let lat = observer.latitude + northKm / kmPerDegreeLatitude
     let lon = observer.longitude
         + eastKm / (kmPerDegreeLatitude * cos(observer.latitude * .pi / 180))
     var fields: [String] = [
-        "\"hex\":\"\(hex)\"", "\"lat\":\(lat)", "\"lon\":\(lon)", "\"alt_baro\":\(altitudeFeet)",
+        "\"hex\":\"\(hex)\"", "\"lat\":\(lat)", "\"lon\":\(lon)",
     ]
+    if let altitudeFeet { fields.append("\"alt_baro\":\(altitudeFeet)") }
+    if let knots { fields.append("\"gs\":\(knots)") }
+    if let track { fields.append("\"track\":\(track)") }
+    if let climb { fields.append("\"baro_rate\":\(climb)") }
     if let category { fields.append("\"category\":\"\(category)\"") }
     if let type { fields.append("\"t\":\"\(type)\"") }
     if let squawk { fields.append("\"squawk\":\"\(squawk)\"") }
@@ -339,6 +344,89 @@ final class VisibilityGateTests: XCTestCase {
     }
 }
 
+/// When an aircraft is announced, and what happens when several qualify at once.
+final class AlertChoiceTests: XCTestCase {
+    private let scorer = InterestScorer()
+    private let policy = AlertPolicy(requireDaylight: false)
+    private let noon = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func candidate(_ s: Sighting) -> AlertCandidate {
+        AlertCandidate(sighting: s, interest: scorer.score(s)!)
+    }
+
+    /// 480 kt is 14.8 km a minute, straight at the observer from the north.
+    private func inbound747(km: Double, hex: String = "747747") -> AlertCandidate {
+        candidate(make(northKm: km, altitudeFeet: 30_000, type: "B744", hex: hex,
+                       knots: 480, track: 180))
+    }
+
+    func testARareAircraftIsAnnouncedAsItArrivesNotFromTheHorizon() {
+        XCTAssertEqual(inbound747(km: 100).reasonToWait, "too far away to see")
+        XCTAssertEqual(inbound747(km: 40).reasonToWait, "still approaching")
+        XCTAssertNil(inbound747(km: 14).reasonToWait)
+    }
+
+    func testOneAlreadyLeavingOrWithoutATrackIsNotHeld() {
+        XCTAssertNil(candidate(make(northKm: 20, altitudeFeet: 30_000, type: "B744",
+                                    knots: 480, track: 0)).reasonToWait)
+        XCTAssertNil(candidate(make(northKm: 20, altitudeFeet: 30_000, type: "B744")).reasonToWait)
+    }
+
+    /// 140 kt, 12 km out, 1,500 ft and sinking at 700 ft/min: on the ground in two minutes,
+    /// overhead in nearly three. Waiting for it would mean never mentioning it.
+    func testOneAboutToLandShortIsNotHeld() {
+        XCTAssertNil(candidate(make(northKm: 12, altitudeFeet: 1_500, type: "B744",
+                                    knots: 140, track: 180, climb: -700)).reasonToWait)
+    }
+
+    func testAnEmergencyIsNeverHeld() {
+        XCTAssertNil(candidate(make(northKm: 90, altitudeFeet: 30_000, squawk: "7700",
+                                    knots: 480, track: 180)).reasonToWait)
+    }
+
+    /// The bug: only the top scorer was judged, so once it had alerted it silenced
+    /// everything else for as long as it stayed in range.
+    func testAnAircraftThatHasAlertedDoesNotBlockTheNext() {
+        let governor = AlertGovernor()
+        let first = inbound747(km: 5, hex: "aaa111"), second = inbound747(km: 10, hex: "bbb222")
+        XCTAssertEqual(governor.choose(from: [second, first], policy: policy, conditions: nil,
+                                       now: noon).chosen?.sighting.id, "aaa111")
+        governor.record(first.sighting, interest: first.interest, now: noon)
+
+        let later = noon.addingTimeInterval(policy.minimumGap + 1)
+        XCTAssertEqual(governor.choose(from: [second, first], policy: policy, conditions: nil,
+                                       now: later).chosen?.sighting.id, "bbb222")
+    }
+
+    func testHoldingAnAircraftDoesNotSpendItsAlert() {
+        let governor = AlertGovernor()
+        let far = governor.choose(from: [inbound747(km: 40)], policy: policy, conditions: nil, now: noon)
+        XCTAssertNil(far.chosen)
+        XCTAssertEqual(far.suppressedBecause, "B744: still approaching")
+        XCTAssertNotNil(governor.choose(from: [inbound747(km: 10)], policy: policy,
+                                        conditions: nil, now: noon).chosen)
+    }
+
+    func testTheReasonShownIsNotThatItAlreadyAlerted() {
+        let governor = AlertGovernor()
+        let first = inbound747(km: 5)
+        governor.record(first.sighting, interest: first.interest, now: noon)
+        XCTAssertNil(governor.choose(from: [first], policy: policy, conditions: nil,
+                                     now: noon).suppressedBecause)
+        let weak = candidate(make(eastKm: 7, altitudeFeet: 3_900, category: "A3", type: "A320",
+                                  hex: "ccc333"))
+        XCTAssertEqual(governor.choose(from: [first, weak], policy: policy, conditions: nil,
+                                       now: noon).suppressedBecause, "A320: below score threshold")
+    }
+
+    /// Unknown altitude reads as 0 ft, which scored as the lowest aircraft imaginable.
+    func testUnknownAltitudeIsNotLow() {
+        XCTAssertNil(scorer.score(make(eastKm: 2, altitudeFeet: nil, category: "A5", type: "B77W")))
+        XCTAssertNil(scorer.score(make(eastKm: 1, altitudeFeet: nil, category: "A7", type: "EC35")))
+        XCTAssertNotNil(scorer.score(make(eastKm: 2, altitudeFeet: 1_000, category: "A5", type: "B77W")))
+    }
+}
+
 /// The alert copy is what the user actually reads, and it has four branches.
 final class AlertPresentationTests: XCTestCase {
     private func interest(_ c: InterestCategory = .rare, _ reason: String = "rare type B744") -> Interest {
@@ -372,9 +460,15 @@ final class AlertPresentationTests: XCTestCase {
                                   interest: interest(), route: route,
                                   obstruction: "too dark to see")
         XCTAssertFalse(p.title.contains("Look"), "must not point at an invisible sky: \(p.title)")
-        XCTAssertTrue(p.title.contains("passed overhead"), p.title)
+        XCTAssertTrue(p.title.hasSuffix("passing nearby"), p.title)
         XCTAssertTrue(p.body.contains("too dark to see"), p.body)
         XCTAssertTrue(p.body.contains("Cargolux"), p.body)
+    }
+
+    func testOverheadIsOnlySaidOfSomethingOverhead() {
+        let p = alertPresentation(for: make(eastKm: 1, altitudeFeet: 20_000, type: "B744"),
+                                  interest: interest(), route: nil, obstruction: "too dark to see")
+        XCTAssertTrue(p.title.hasSuffix("passing overhead"), p.title)
     }
 
     func testObstructedWithoutRouteStillExplainsWhy() {
