@@ -88,6 +88,13 @@ final class InterestScorerTests: XCTestCase {
         XCTAssertNil(scorer.score(s), "cruise traffic is a dot, not an event")
     }
 
+    /// Landed aircraft stay in the feed for a moment, and nothing is lower than the ground.
+    func testAnAircraftOnTheRunwayIsNotLowOverhead() {
+        XCTAssertNil(scorer.score(make(eastKm: 1.8, altitudeFeet: 0, category: "A3")))
+        XCTAssertNil(scorer.score(make(eastKm: 1.8, altitudeFeet: 0, category: "A7")))
+        XCTAssertNotNil(scorer.score(make(eastKm: 1.8, altitudeFeet: 300, category: "A3")))
+    }
+
     func testDistantLargeAircraftDoesNotScore() {
         let s = make(eastKm: 30, altitudeFeet: 1200, category: "A3", type: "B738")
         XCTAssertNil(scorer.score(s))

@@ -147,13 +147,12 @@ of a live data product is not fetching the data, it is making "broken" look diff
 - [x] **Depth on tap** — selecting an aircraft shows operator, route, photo and attribution,
       backed by adsbdb → hexdb → planespotters with permanent on-disk caching (misses included).
       Measured hit rates over live traffic: route 12/14, aircraft 11/14, photo 12/14.
-- [ ] **Night posture.** Still unfixed and now the most visible flaw: the panel says "Nothing worth
-      looking at" and then lists seven aircraft you cannot see. Half the app's life is dark or
-      overcast and the UI does not change posture.
+- [x] **Night posture.** The header now says "Too dark to see" or "Too cloudy to see" and names the
+      closest look, rather than claiming there is nothing there.
 - [ ] **Widget.** Needs an App Group entitlement + Team ID. Remember it can never be live — minutes,
       not seconds — so it's the ambient surface, not the alerting one.
-- [ ] **Logbook** (SwiftData): every aircraft ever seen, first-sightings, personal records. This is
-      the retention mechanic; without it the app is boring by day 3.
+- [x] **Logbook** (SQLite): every aircraft that passed in view, first-sightings by type and
+      airframe, CSV export. Records what could be *seen*, not what was in range.
 - [ ] **Trails on the dome for out-of-arc aircraft**, currently drawn only for what you can see.
 
 ### Bigger bets

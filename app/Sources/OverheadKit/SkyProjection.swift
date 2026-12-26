@@ -76,7 +76,7 @@ public extension Sighting {
         let moved = Geometry.advance(coordinate, trackDegrees: track,
                                      groundSpeedKnots: speed, seconds: seconds)
         let ground = Geometry.distanceKm(observer, moved)
-        let altitudeKm = max(0, altitudeFeet) * Geometry.feetToKm
+        let altitudeKm = heightFeet * Geometry.feetToKm
         return SkyPoint(
             bearingDegrees: Geometry.bearingDegrees(from: observer, to: moved),
             // max(0,) because alt_baro reads slightly negative near sea level and

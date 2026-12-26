@@ -47,12 +47,7 @@ public struct SkyState: Sendable {
             .sorted { $0.elevationDegrees > $1.elevationDegrees }
 
         self.inboundSoon = all
-            .filter { s in
-                guard !s.isOverhead, let cpa = s.closestApproach else { return false }
-                return cpa.isApproaching
-                    && cpa.secondsAway <= trustedPredictionWindow
-                    && cpa.elevationDegrees >= 40
-            }
+            .filter(\.isComingOver)
             .sorted { ($0.closestApproach?.secondsAway ?? 0) < ($1.closestApproach?.secondsAway ?? 0) }
 
         self.nearest = all.sorted { $0.slantRangeKm < $1.slantRangeKm }
@@ -89,7 +84,7 @@ public struct SkyState: Sendable {
 
 public func notability(of s: Sighting) -> Notability {
     if let type = s.typeCode, rareTypeCodes.contains(type.uppercased()) { return .rare }
-    if s.altitudeFeet > 0 && s.altitudeFeet < 2000 && s.slantRangeKm < 15 { return .notable }
+    if s.heightFeet > 0 && s.heightFeet < 2000 && s.slantRangeKm < 15 { return .notable }
     return .routine
 }
 

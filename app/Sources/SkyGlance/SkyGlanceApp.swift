@@ -50,6 +50,10 @@ final class AgentDelegate: NSObject, NSApplicationDelegate {
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
                 }
                 print("model at render: overhead=\(model.overhead.count) inbound=\(model.inbound.count) nearest=\(model.nearest.count) total=\(model.totalCount)")
+                if args.contains("--render-logbook") {
+                    await Self.renderLogbook(of: model, to: args[i + 1])
+                    exit(0)
+                }
                 // NSApp.appearance alone is not enough: SwiftUI's semantic colours
                 // resolve from the view environment, which ImageRenderer defaults
                 // to light no matter what the app appearance says.
@@ -76,6 +80,23 @@ final class AgentDelegate: NSObject, NSApplicationDelegate {
                 exit(0)
             }
         }
+    }
+
+    /// `--render <path> --render-logbook` draws the logbook window instead of the panel.
+    /// ImageRenderer leaves out tables, so this one is laid out in a real, unshown window.
+    @MainActor
+    private static func renderLogbook(of model: SkyModel, to path: String) async {
+        let view = NSHostingView(rootView: LogbookView(model: model))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 880, height: 520),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: URL(fileURLWithPath: path))
+        print("rendered logbook, \(png.count) bytes to \(path)")
     }
 }
 
@@ -155,6 +176,10 @@ struct SkyGlanceApp: App {
             // .window style defers until first click), so it is the only reliable
             // place to notice that setup has never been done.
             Text("✈ \(model.menuBarText)")
+                .onReceive(NotificationCenter.default.publisher(
+                    for: NSApplication.willTerminateNotification)) { _ in
+                    model.closeOpenPasses()
+                }
                 .task {
                     model.refreshNotificationPermission()
                     if !model.isConfigured || !Self.setupSeed.isEmpty {
@@ -182,9 +207,16 @@ struct SkyGlanceApp: App {
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+
+        Window("Logbook", id: SkyGlanceApp.logbookWindowID) {
+            LogbookView(model: model)
+                .onAppear { NSApp.activate(ignoringOtherApps: true) }
+        }
+        .defaultSize(width: 880, height: 520)
     }
 
     static let setupWindowID = "setup"
+    static let logbookWindowID = "logbook"
 
     /// `SkyGlance --setup-at "lat,lon"` opens setup on a chosen coordinate
     /// without saving it, which is the only way to look at the coverage note for

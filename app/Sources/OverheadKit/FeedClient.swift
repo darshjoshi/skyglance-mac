@@ -198,7 +198,8 @@ public actor FeedClient {
     /// because adsb.lol's daily allowance is far too small to poll, and turns to adsb.lol
     /// only when adsb.fi fails or hears nothing.
     public func snapshot(around observer: Coordinate, radiusNauticalMiles radius: Int = 60,
-                         background: Bool = false) async -> Snapshot {
+                         background: Bool = false,
+                         heightCorrectionFeet: Double = 0) async -> Snapshot {
         let query = observer.coarsenedForQuery
         let place = "\(query.latitude),\(query.longitude),\(radius)"
         var results: [(String, [Aircraft])]
@@ -259,7 +260,8 @@ public actor FeedClient {
 
         let sightings = best.values.compactMap { aircraft, names -> Sighting? in
             guard !aircraft.isOnGround else { return nil }
-            return Sighting(aircraft: aircraft, observer: observer, sources: names.sorted())
+            return Sighting(aircraft: aircraft, observer: observer, sources: names.sorted(),
+                            heightCorrectionFeet: heightCorrectionFeet)
         }
 
         let names = results.map(\.0).sorted()

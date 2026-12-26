@@ -14,6 +14,8 @@ struct SkyDomeView: View {
     let observer: Coordinate
     let capturedAt: Date?
     let selection: String?
+    /// Named in the header, so it is labelled here even where that covers another aircraft.
+    let best: String?
     var onSelect: (String?) -> Void
 
     @Environment(\.colorScheme) private var scheme
@@ -328,8 +330,9 @@ struct SkyDomeView: View {
             // between anchors said "clear" while the pills sat on top of each
             // other.
             guard placedBoxes.allSatisfy({ !$0.insetBy(dx: -3, dy: -2).intersects(box) }),
-                  // and never bury another aircraft under a label
-                  !everyGlyph.contains(where: { $0 != p.point && box.contains($0) })
+                  // and never bury another aircraft, except to name the one being pointed out
+                  p.sighting.id == best || p.sighting.id == selection
+                    || !everyGlyph.contains(where: { $0 != p.point && box.contains($0) })
             else { continue }
             placedBoxes.append(box)
 
@@ -353,6 +356,7 @@ struct SkyDomeView: View {
         let s = p.sighting
         var score = s.elevationDegrees
         if selection == s.id { score += 1000 }
+        if best == s.id { score += 800 }
         if s.hasEmergency { score += 500 }
         if let t = s.typeCode, rareTypeCodes.contains(t.uppercased()) { score += 200 }
         if s.isMilitary { score += 100 }
