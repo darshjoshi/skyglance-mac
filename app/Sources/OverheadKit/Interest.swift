@@ -99,8 +99,9 @@ public struct InterestScorer: Sendable {
         // Big and low: an airliner on approach is enormous and unmistakable even
         // at a shallow angle, which is exactly what a pure elevation rule misses.
         if enabledCategories.contains(.bigAndLow), s.isLarge, s.altitudeIsKnown,
-           s.altitudeFeet <= 4000, s.slantRangeKm <= 8 {
-            let lowness = 1 - min(1, s.altitudeFeet / 4000)
+           s.elevationDegrees >= BestInView.lowestElevation,
+           s.heightFeet <= 4000, s.slantRangeKm <= 8 {
+            let lowness = 1 - min(1, s.heightFeet / 4000)
             let closeness = 1 - min(1, s.slantRangeKm / 8)
             candidates.append(Interest(category: .bigAndLow,
                                        score: 45 + 50 * (0.5 * lowness + 0.5 * closeness),
@@ -110,8 +111,9 @@ public struct InterestScorer: Sendable {
         // Rotorcraft are constant near any city with a heliport, so only the genuinely close and low ones
         // clear the bar — otherwise this category alone would exhaust the budget.
         if enabledCategories.contains(.rotorcraft), s.isRotorcraft, s.altitudeIsKnown,
-           s.altitudeFeet <= 1500, s.slantRangeKm <= 5 {
-            let lowness = 1 - min(1, s.altitudeFeet / 1500)
+           s.elevationDegrees >= BestInView.lowestElevation,
+           s.heightFeet <= 1500, s.slantRangeKm <= 5 {
+            let lowness = 1 - min(1, s.heightFeet / 1500)
             let closeness = 1 - min(1, s.slantRangeKm / 5)
             candidates.append(Interest(category: .rotorcraft,
                                        score: 40 + 45 * (0.4 * lowness + 0.6 * closeness),
@@ -343,7 +345,7 @@ public final class AlertGovernor: @unchecked Sendable {
             // Weather only silences the ordinary. Rare and military still get
             // through — reworded to admit you cannot see them.
             if let conditions, !policy.categoriesIgnoringWeather.contains(interest.category),
-               !conditions.permitsViewing(altitudeFeet: s.altitudeFeet, policy: policy) {
+               !conditions.permitsViewing(altitudeFeet: s.heightFeet, policy: policy) {
                 return AlertDecision(shouldAlert: false,
                                      suppressedBecause: conditions.isDaylight ? "overcast" : "dark")
             }
@@ -446,6 +448,10 @@ public func menuBarSummary(totalCount: Int, headline: Sighting?,
 
     let what = s.typeCode ?? s.label
     if s.isOverhead { return "\(count) · \(what) \(Int(s.elevationDegrees))°" }
-    if let cpa = s.closestApproach { return "\(count) · \(what) \(Int(cpa.secondsAway))s" }
-    return "\(count) · \(what)"
+    // Only for something about to pass overhead. Nearly every aircraft has a closest
+    // approach, and counting down to one at 3° promises a flyover that never comes.
+    if s.isComingOver, let cpa = s.closestApproach {
+        return "\(count) · \(what) \(Int(cpa.secondsAway))s"
+    }
+    return "\(count) · \(what) \(s.lookDirection)"
 }

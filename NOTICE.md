@@ -25,6 +25,9 @@ or redistribute it, they apply to you too.
 - **ODbL share-alike** — applies to derived *databases*. This app displays live data and does not
   redistribute a database, so the code stays MIT. The attribution requirement is not optional
   either way.
+- **The logbook** — stays on the user's Mac. An exported CSV contains flight data from adsb.fi and
+  adsb.lol, so publishing one carries their terms: credit both, and keep it non-commercial. The
+  export dialog says so.
 
 ## If you fork this
 

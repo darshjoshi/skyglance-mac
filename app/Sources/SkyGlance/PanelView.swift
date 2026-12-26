@@ -41,7 +41,8 @@ struct PanelView: View {
             // drawn hollow — so the shaded wedge explains itself.
             SkyDomeView(observed: model.domeContents, profile: model.viewingProfile,
                         observer: observer, capturedAt: model.lastUpdate,
-                        selection: model.selectedID, onSelect: { model.select($0) })
+                        selection: model.selectedID,
+                        best: model.best?.sighting.id, onSelect: { model.select($0) })
                 .frame(height: 200)
                 .padding(.vertical, 4)
             Divider()
@@ -52,6 +53,7 @@ struct PanelView: View {
                 if let selected = model.selected {
                     DetailCard(observed: selected, detail: model.detail,
                                isLoading: model.isLoadingDetail,
+                               logbookNote: model.logbookNote(for: selected.sighting),
                                onBack: { model.select(nil) })
                         .transition(.asymmetric(
                             insertion: .move(edge: .trailing).combined(with: .opacity),
@@ -82,17 +84,14 @@ struct PanelView: View {
             if let error = model.error {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.callout).foregroundStyle(.orange)
-            } else if let h = model.headline {
-                Text(headlineTitle(h.sighting)).font(.headline)
-                    .lineLimit(1).truncationMode(.tail)
-                Text(headlineDetail(h.sighting)).font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1)
+            } else if let best = model.best {
+                bestInView(best)
             } else {
-                Text(model.isStale ? "Showing older data" : "Nothing worth looking at")
+                Text(model.isStale ? "Showing older data" : "Nothing close enough to see")
                     .font(.headline)
                 Text(model.totalCount == 0
                      ? "No aircraft in range"
-                     : "\(model.totalCount) aircraft nearby, none in view overhead")
+                     : "\(model.totalCount) aircraft in range")
                     .font(.caption).foregroundStyle(.secondary)
                     .contentTransition(.numericText())
             }
@@ -101,15 +100,43 @@ struct PanelView: View {
         .padding(.horizontal, 12).padding(.vertical, 10)
         // The headline changes on its own every few seconds; a crossfade makes
         // that read as the sky moving rather than as the panel glitching.
-        .animation(.smooth(duration: 0.35), value: model.headline?.id)
+        .animation(.smooth(duration: 0.35), value: model.best?.sighting.id)
         .animation(.smooth(duration: 0.35), value: model.totalCount)
+    }
+
+    /// Tapping it opens the same card as tapping its row, which may not be in the list.
+    @ViewBuilder
+    private func bestInView(_ best: BestInView) -> some View {
+        let s = best.sighting
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Text(best.obstruction.map(Self.sentence) ?? headlineTitle(s)).font(.headline)
+                    .lineLimit(1).truncationMode(.tail)
+                if best.obstruction == nil, model.isNewType(s) { NewBadge(text: "New type") }
+            }
+            Text(best.obstruction == nil
+                 ? headlineDetail(s)
+                 : "Closest look: \(Self.shortName(s)) · \(s.lookDirection)"
+                    + " · \(Int(s.elevationDegrees))° up")
+                .font(.caption).foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { model.select(s.id) }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private static func sentence(_ text: String) -> String {
+        text.prefix(1).uppercased() + text.dropFirst()
     }
 
     private func headlineTitle(_ s: Sighting) -> String {
         // `desc` can be "BOMBARDIER BD-100 Challenger 350", which overflows the
         // title and makes the panel reflow. Keep it to the recognisable part.
         let what = Self.shortName(s)
-        return s.isOverhead ? "\(what) overhead" : "\(what) coming over"
+        if s.isOverhead { return "\(what) overhead" }
+        return s.isComingOver ? "\(what) coming over" : "\(what) in view"
     }
 
     static func shortName(_ s: Sighting) -> String {
@@ -124,9 +151,10 @@ struct PanelView: View {
 
     private func headlineDetail(_ s: Sighting) -> String {
         var parts = ["Look \(s.lookDirection)", "\(Int(s.elevationDegrees))° up"]
-        if let cpa = s.closestApproach, !s.isOverhead, cpa.isApproaching {
+        if s.isComingOver, let cpa = s.closestApproach {
             parts.insert("in \(Int(cpa.secondsAway))s", at: 1)
         }
+        parts.append(Distance.format(kilometres: s.slantRangeKm))
         if s.altitudeFeet > 0 {
             parts.append("\((Int(s.altitudeFeet) / 100 * 100).formatted()) ft")
         }
@@ -237,6 +265,7 @@ struct PanelView: View {
 
             HStack {
                 Button("Settings…") { openWindow(id: SkyGlanceApp.setupWindowID) }
+                Button("Logbook") { openWindow(id: SkyGlanceApp.logbookWindowID) }
                 Button("Refresh") { model.refreshNow() }
                 Spacer()
                 Menu {
@@ -250,6 +279,9 @@ struct PanelView: View {
                         get: { model.frequentPopups },
                         set: { model.frequentPopups = $0 }))
                         .disabled(!model.popupsEnabled)
+                    Toggle("Keep a Logbook", isOn: Binding(
+                        get: { model.keepsLogbook },
+                        set: { model.keepsLogbook = $0 }))
                     Divider()
                     Button("Send Test Notification") { model.sendTestNotification() }
                     // Real popups are rare by design, so this is the only
@@ -434,6 +466,7 @@ struct DetailCard: View {
     let observed: Observed
     let detail: AircraftDetail?
     let isLoading: Bool
+    let logbookNote: String?
     var onBack: () -> Void
 
     private var sighting: Sighting { observed.sighting }
@@ -478,6 +511,11 @@ struct DetailCard: View {
 
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Text(position).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+
+                if let logbookNote {
+                    Label(logbookNote, systemImage: "book.closed")
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
 
                 if detail != nil, detail?.isEmpty == true, !isLoading {
                     Text("No further details found")

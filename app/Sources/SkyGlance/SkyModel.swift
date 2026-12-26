@@ -32,6 +32,8 @@ final class SkyModel: ObservableObject {
     /// the dome is not — drawing a glyph costs nothing and a dome showing eight
     /// of twenty-three aircraft contradicts the count in the footer.
     @Published private(set) var domeContents: [Observed] = []
+    /// The aircraft most worth looking at, or nil if none is close enough to make out.
+    @Published private(set) var best: BestInView?
     @Published private(set) var conditions: SkyConditions?
     @Published private(set) var totalCount = 0
     @Published private(set) var sources: [String] = []
@@ -40,6 +42,10 @@ final class SkyModel: ObservableObject {
     @Published private(set) var alertsToday = 0
     @Published private(set) var lastSuppression: String?
     @Published private(set) var lastUpdate: Date?
+    /// Changes whenever the logbook does, so an open logbook window reloads.
+    @Published private(set) var logbookRevision = 0
+    /// Shown in the logbook window. A log that quietly stopped would look like a quiet sky.
+    @Published private(set) var logbookError: String?
     @Published private(set) var selectedID: String?
     @Published private(set) var detail: AircraftDetail?
     @Published private(set) var isLoadingDetail = false
@@ -55,6 +61,7 @@ final class SkyModel: ObservableObject {
     private let weather = WeatherClient()
     private let scorer = InterestScorer()
     private let enrichment = EnrichmentClient()
+    private(set) var logbook: Logbook?
     /// Two budgets, one memory of what has already interrupted you.
     ///
     /// The budgets are deliberately different — that is why there are two
@@ -175,11 +182,81 @@ final class SkyModel: ObservableObject {
         // tests are region-independent, which means a miles user would otherwise
         // see one kilometre reading before the first poll replaced it.
         Distance.unit = distanceUnit
+        openLogbook(at: Self.logbookURL)
         // Polling must begin with the model, not when the panel is first opened.
         // With .menuBarExtraStyle(.window) the content view is only instantiated
         // on open, so anything started from it would never run in the background
         // — and background alerting is the entire product.
         start()
+    }
+
+    // MARK: - Logbook
+
+    /// `--render` runs beside the real app, so it must not write to its logbook or send alerts.
+    private static var isRendering: Bool { CommandLine.arguments.contains("--render") }
+
+    private static var logbookURL: URL? {
+        guard !isRendering else { return nil }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent("SkyGlance/logbook.sqlite")
+    }
+
+    /// Nil keeps one in memory only.
+    private func openLogbook(at url: URL?) {
+        do {
+            logbook = try Logbook(url: url)
+            logbookError = nil
+        } catch {
+            logbook = nil
+            logbookError = "The logbook could not be opened: \(error)"
+        }
+        logbookRevision += 1
+    }
+
+    /// On by default: it never leaves this Mac, and a log started late cannot be backfilled.
+    var keepsLogbook: Bool {
+        get { UserDefaults.standard.object(forKey: "keepsLogbook") as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "keepsLogbook")
+            if !newValue { closeOpenPasses() }
+            objectWillChange.send()
+        }
+    }
+
+    /// Saves passes in progress. Called on quit, and when the sky being watched changes.
+    func closeOpenPasses() {
+        updateLogbook { try $0.closeAll() }
+    }
+
+    func clearLogbook() {
+        updateLogbook { try $0.removeAll() }
+        logbookRevision += 1
+    }
+
+    private func updateLogbook(_ change: (Logbook) throws -> Void) {
+        guard let logbook else { return }
+        do {
+            try change(logbook)
+            if logbookError != nil { logbookError = nil }
+        } catch {
+            logbookError = "The logbook could not be saved: \(error)"
+        }
+    }
+
+    /// Whether to point out that a type has never been logged here before.
+    func isNewType(_ s: Sighting) -> Bool {
+        guard keepsLogbook, let logbook, logbook.isEstablished() else { return false }
+        return logbook.isNewType(s)
+    }
+
+    /// What the logbook knows about one aircraft, for its detail card.
+    func logbookNote(for s: Sighting) -> String? {
+        guard keepsLogbook, let log = try? logbook?.passes(ofAircraft: s.id) else { return nil }
+        guard log.count > 1, let first = log.first else {
+            return log.count == 1 ? "First time in your logbook" : nil
+        }
+        return "In your logbook \(log.count) times since "
+            + first.formatted(date: .abbreviated, time: .omitted)
     }
 
     // MARK: - Settings
@@ -199,6 +276,8 @@ final class SkyModel: ObservableObject {
         }
         set {
             guard let newValue else { return }
+            closeOpenPasses()
+            best = nil
             UserDefaults.standard.set(newValue.latitude, forKey: "latitude")
             UserDefaults.standard.set(newValue.longitude, forKey: "longitude")
             // Every recorded sky position was measured from the previous location
@@ -221,6 +300,9 @@ final class SkyModel: ObservableObject {
     /// Poll somewhere without saving it, for `--render --at`. Kept separate from
     /// the `observer` setter so a screenshot can never overwrite a real setting.
     func previewOnly(at coordinate: Coordinate) {
+        closeOpenPasses()
+        openLogbook(at: nil)
+        best = nil
         previewCoordinate = coordinate
         history.removeAll()
         domeContents = []
@@ -299,14 +381,16 @@ final class SkyModel: ObservableObject {
 
     // MARK: - Headline
 
-    /// Only ever something you could actually see. This is what the menu bar shows,
-    /// so it must never point at an aircraft behind the building.
-    var headline: Observed? {
-        overhead.first(where: \.isVisible) ?? inbound.first(where: \.isVisible)
+    /// What the menu bar names. Something hidden by cloud or darkness is named only when it
+    /// is overhead, where you can still hear it.
+    private var menuBarSighting: Sighting? {
+        guard let best else { return nil }
+        let s = best.sighting
+        return best.obstruction == nil || s.isOverhead || s.isComingOver ? s : nil
     }
 
     var menuBarText: String {
-        menuBarSummary(totalCount: totalCount, headline: headline?.sighting,
+        menuBarSummary(totalCount: totalCount, headline: menuBarSighting,
                        isStale: isStale, hasError: error != nil,
                        isConfigured: isConfigured)
     }
@@ -380,10 +464,12 @@ final class SkyModel: ObservableObject {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                let snapshot = await self.client.snapshot(around: coordinate,
-                                                          radiusNauticalMiles: 60,
-                                                          background: true)
+                // Weather first: it also says how high the ground is and what the pressure
+                // is, without which reported altitudes are not heights above anyone.
                 let sky = await self.weather.conditions(at: coordinate)
+                let snapshot = await self.client.snapshot(
+                    around: coordinate, radiusNauticalMiles: 60, background: true,
+                    heightCorrectionFeet: sky?.heightCorrectionFeet ?? 0)
                 // Cancelled while waiting means the location changed, and this is
                 // the sky over the old one.
                 guard !Task.isCancelled else { return }
@@ -444,7 +530,28 @@ final class SkyModel: ObservableObject {
 
         // Old positions are fine to draw, marked as old, but "look south-east" has
         // to be true at the moment it is said.
-        if !state.isStale { considerAlerting(state.nearest.filter(profile.canSee)) }
+        guard !state.isStale, state.error == nil else {
+            best = nil
+            return
+        }
+        let visible = state.nearest.filter(profile.canSee)
+        log(visible, conditions: conditions)
+        best = BestInView.pick(from: visible, conditions: conditions,
+                               keeping: best?.sighting.id, isNewType: isNewType)
+        // A preview is somebody else's sky, and must not interrupt anyone about it.
+        if previewCoordinate == nil, !Self.isRendering { considerAlerting(visible) }
+    }
+
+    /// Without weather there is no telling whether an aircraft could be seen, and the
+    /// logbook claims exactly that, so nothing is logged until it is known.
+    private func log(_ visible: [Sighting], conditions: SkyConditions?) {
+        guard keepsLogbook, let conditions else { return }
+        let inView = visible.filter {
+            $0.isLargeEnoughToSee && conditions.obstruction(of: $0) == nil
+        }
+        updateLogbook {
+            if try $0.record(inView) { logbookRevision += 1 }
+        }
     }
 
     /// `visible` is everything in range inside the viewing arc, not the eight rows the
@@ -504,7 +611,7 @@ final class SkyModel: ObservableObject {
     /// fallback below is now a narrow defensive path — it only fires if the ✈
     /// disappears between that check and this call.
     private func deliverPopup(_ s: Sighting, _ interest: Interest) {
-        let obstruction = conditions?.obstruction(altitudeFeet: s.altitudeFeet,
+        let obstruction = conditions?.obstruction(altitudeFeet: s.heightFeet,
                                                   policy: popupPolicy)
         Task { [weak self] in
             guard let self else { return }
@@ -580,7 +687,7 @@ final class SkyModel: ObservableObject {
     }
 
     private func notify(_ s: Sighting, _ interest: Interest) {
-        let obstruction = conditions?.obstruction(altitudeFeet: s.altitudeFeet, policy: policy)
+        let obstruction = conditions?.obstruction(altitudeFeet: s.heightFeet, policy: policy)
         Task { [weak self] in
             guard let self else { return }
             // A route makes the alert far better, but must never hold it up.

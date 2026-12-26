@@ -17,7 +17,18 @@ No API key. No account. No subscription. Nothing to run in the background.
 
 **The count is always in your menu bar.** `✈ 23` means twenty-three aircraft within 60 nautical miles.
 When something is actually overhead it says so — `✈ 23 · B738 55°` — and when one is inbound it
-counts down: `✈ 23 · A320 25s`.
+counts down: `✈ 23 · A320 25s`. Otherwise it names the best aircraft you could be looking at and
+where it is: `✈ 23 · B77W SE`.
+
+**The panel leads with what is worth looking at.** Everything inside your view is ranked by how big
+it looks from where you are, so an airliner low on approach beats a dot at cruise, and rare types,
+military aircraft and types new to you move up. If cloud, haze or darkness is hiding it all, it says
+that instead.
+
+**A logbook keeps what you could have seen.** Aircraft are added when they pass close enough to make
+out, inside your view, in daylight and clear of cloud, not whenever they are merely in range. It
+marks the first time for each type and each airframe, keeps a list of every type with its count, and
+exports to CSV. Open it with **Logbook** in the panel.
 
 **The dome is the sky, not a map.** The centre is straight up, the rim is the horizon, north is up.
 A map answers "where is it going"; this answers "where do I point my face". Aircraft are drawn as
@@ -139,6 +150,10 @@ app never render the same way. That principle is load-bearing here — most of t
 building this were a failure state that looked exactly like a normal one, and they are all written
 up in [docs/ROADMAP.md](docs/ROADMAP.md).
 
+Aircraft report altitude above sea level at a standard pressure, so it is corrected for the ground
+height and pressure where you are before anything is called high, low or overhead. Both come with the
+weather. The altitude shown is still the one the aircraft reports.
+
 Enrichment (routes, aircraft types, photographs) happens **only** when you select an aircraft or an
 alert fires — never for a whole list on every poll — and results are cached permanently. An aircraft
 the databases do not know is asked for again after a week.
@@ -208,8 +223,11 @@ and every result is cached permanently including the misses. Turning on **Freque
 doubles this traffic.
 
 **What stays on your Mac.** Your exact coordinate and viewing arc live in
-`~/Library/Preferences/com.darshjoshi.skyglance.plist`; the enrichment cache lives in
-`~/Library/Application Support/SkyGlance`. `brew uninstall --zap skyglance` removes both.
+`~/Library/Preferences/com.darshjoshi.skyglance.plist`; the enrichment cache and the logbook live in
+`~/Library/Application Support/SkyGlance`. `brew uninstall --zap skyglance` removes all of it,
+**including your logbook**, so export it first if you want to keep it. The logbook holds no
+coordinates, but the times, distances and directions in it could help someone work out where you
+watch from. **Keep a Logbook** in the `⋯` menu turns it off.
 
 If you want none of this, don't run it — an app that answers this question without sending a
 location somewhere isn't possible.

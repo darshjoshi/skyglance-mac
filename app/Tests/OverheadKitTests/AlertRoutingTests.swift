@@ -72,8 +72,10 @@ final class MenuBarAnchorTests: XCTestCase {
 
     private let size = CGSize(width: 300, height: 208)
 
-    func testCardIsCentredUnderTheStatusItem() {
-        let item = CGRect(x: 2000, y: 1410, width: 120, height: 30)
+    func testCardIsCentredUnderTheStatusItem() throws {
+        // Mid-screen on whatever is attached: a fixed x fails on a Mac narrower than it.
+        let screen = try XCTUnwrap(NSScreen.screens.first).visibleFrame
+        let item = CGRect(x: screen.midX, y: screen.maxY, width: 120, height: 30)
         let origin = MenuBarAnchor.popupOrigin(for: size, below: item)
         XCTAssertEqual(origin.x + size.width / 2, item.midX, accuracy: 0.5,
                        "the card must line up with the icon it came from")
