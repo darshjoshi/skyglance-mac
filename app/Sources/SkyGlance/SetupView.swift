@@ -294,6 +294,7 @@ struct SetupView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            signNote
             coverageNote
 
             // This is the screen where someone hands over their location, so it
@@ -305,6 +306,24 @@ struct SetupView: View {
                 .font(.caption2).foregroundStyle(.tertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
+        }
+    }
+
+    @ViewBuilder
+    private var signNote: some View {
+        if case .success(let typed) = LocationInput.parse(text),
+           let intended = LocationInput.likelyIntended(typed) {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("That is on the other side of the world from your Mac's time zone. "
+                      + "The second number may have the wrong sign.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Use \(LocationInput.format(intended))") {
+                    text = LocationInput.format(intended)
+                }
+                .font(.caption)
+            }
         }
     }
 
@@ -425,6 +444,8 @@ struct SetupView: View {
             model.observer = coordinate
             if isFirstRun { model.requestNotificationPermission() }
             onDone()
+            // Otherwise "Start Watching" closes the only window there is.
+            if isFirstRun { AgentDelegate.showWindow?() }
         }
     }
 }

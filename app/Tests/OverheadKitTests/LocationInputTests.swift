@@ -33,6 +33,49 @@ final class LocationInputTests: XCTestCase {
         }
     }
 
+    func testCompassLettersSetTheSign() {
+        let newYork = Coordinate(latitude: 40.72, longitude: -74.03)
+        for text in ["40.72 N, 74.03 W", "40.72° N, 74.03° W", "40.72N 74.03W",
+                     "40.72n,74.03w", "40.72, 74.03 W"] {
+            XCTAssertEqual(coordinate(text), newYork, "failed on \(text.debugDescription)")
+        }
+        XCTAssertEqual(coordinate("33.87 S, 151.21 E"),
+                       Coordinate(latitude: -33.87, longitude: 151.21))
+    }
+
+    func testRejectsLettersThatMakeNoSense() {
+        for text in ["40.72 N, -74.03 W", "74.03 W, 40.72 N", "N, W", "40.72 N"] {
+            XCTAssertEqual(problem(text), .notTwoNumbers, "accepted \(text.debugDescription)")
+        }
+    }
+
+    private func intended(_ latitude: Double, _ longitude: Double, _ zone: String,
+                          at time: TimeInterval = 1_798_348_558) -> Coordinate? {
+        LocationInput.likelyIntended(Coordinate(latitude: latitude, longitude: longitude),
+                                     in: TimeZone(identifier: zone)!,
+                                     at: Date(timeIntervalSince1970: time))
+    }
+
+    /// The one that happened: New York saved as Kyrgyzstan, and an empty sky.
+    func testNoticesAMissingMinusSign() {
+        let newYork = Coordinate(latitude: 40.72, longitude: -74.03)
+        XCTAssertEqual(intended(40.72, 74.03, "America/New_York"), newYork)
+        // Midsummer, when the clock is an hour off standard time.
+        XCTAssertEqual(intended(40.72, 74.03, "America/New_York", at: 1_782_000_000), newYork)
+        XCTAssertEqual(intended(19.08, -72.88, "Asia/Kolkata")?.longitude, 72.88)
+        XCTAssertEqual(intended(34.05, 118.24, "America/Los_Angeles")?.longitude, -118.24)
+    }
+
+    func testLeavesCorrectAndUnclearLocationsAlone() {
+        XCTAssertNil(intended(40.72, -74.03, "America/New_York"))
+        XCTAssertNil(intended(51.47, 0.4543, "Europe/London"))
+        XCTAssertNil(intended(43.8, 87.6, "Asia/Shanghai"))      // one zone for all of China
+        XCTAssertNil(intended(-17.7, 178.0, "Pacific/Fiji"))     // beside the date line
+        XCTAssertNil(intended(-13.8, -171.8, "Pacific/Apia"))    // UTC+13, west longitude
+        XCTAssertNil(intended(51.47, -0.4543, "America/New_York"))  // someone travelling
+        XCTAssertNil(intended(35.55, 139.78, "America/New_York"))
+    }
+
     func testOurOwnPlaceholderParses() {
         XCTAssertNotNil(coordinate(LocationInput.example),
                         "the example we show must itself be valid input")

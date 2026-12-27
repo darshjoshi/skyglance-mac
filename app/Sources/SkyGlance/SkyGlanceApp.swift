@@ -14,8 +14,27 @@ import SwiftUI
 /// the same accessory behaviour *and* a working "Use My Location", at the cost
 /// of a brief Dock icon during launch, before this runs.
 final class AgentDelegate: NSObject, NSApplicationDelegate {
+    /// True when macOS started the app at login, where a window would only be in the way.
+    private(set) static var launchedAtLogin = false
+    /// Opens the sky window, or setup if there is no location yet. Set by the menu
+    /// bar label, because only a SwiftUI view can open a SwiftUI window.
+    @MainActor static var showWindow: (() -> Void)?
+
+    /// Opening the app again while it runs. Without this nothing visible happens,
+    /// and a menu bar item hidden behind the notch leaves no way in at all.
+    func applicationShouldHandleReopen(_ sender: NSApplication,
+                                       hasVisibleWindows: Bool) -> Bool {
+        MainActor.assumeIsolated { Self.showWindow?() }
+        return false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // Only readable here: the launch event is gone once this returns.
+        let launch = NSAppleEventManager.shared().currentAppleEvent
+        Self.launchedAtLogin = launch?.eventID == AEEventID(kAEOpenApplication)
+            && launch?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
+                == OSType(keyAELaunchedAsLogInItem)
 
         // `SkyGlance --render <path>` draws the panel offscreen and exits. A
         // menu-bar panel can't be screenshotted on a headless or sleeping
@@ -50,6 +69,10 @@ final class AgentDelegate: NSObject, NSApplicationDelegate {
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
                 }
                 print("model at render: overhead=\(model.overhead.count) inbound=\(model.inbound.count) nearest=\(model.nearest.count) total=\(model.totalCount)")
+                if args.contains("--render-logbook") {
+                    await Self.renderLogbook(of: model, to: args[i + 1])
+                    exit(0)
+                }
                 // NSApp.appearance alone is not enough: SwiftUI's semantic colours
                 // resolve from the view environment, which ImageRenderer defaults
                 // to light no matter what the app appearance says.
@@ -76,6 +99,23 @@ final class AgentDelegate: NSObject, NSApplicationDelegate {
                 exit(0)
             }
         }
+    }
+
+    /// `--render <path> --render-logbook` draws the logbook window instead of the panel.
+    /// ImageRenderer leaves out tables, so this one is laid out in a real, unshown window.
+    @MainActor
+    private static func renderLogbook(of model: SkyModel, to path: String) async {
+        let view = NSHostingView(rootView: LogbookView(model: model))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 880, height: 520),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: URL(fileURLWithPath: path))
+        print("rendered logbook, \(png.count) bytes to \(path)")
     }
 }
 
@@ -155,10 +195,17 @@ struct SkyGlanceApp: App {
             // .window style defers until first click), so it is the only reliable
             // place to notice that setup has never been done.
             Text("✈ \(model.menuBarText)")
+                .onReceive(NotificationCenter.default.publisher(
+                    for: NSApplication.willTerminateNotification)) { _ in
+                    model.closeOpenPasses()
+                }
                 .task {
                     model.refreshNotificationPermission()
-                    if !model.isConfigured || !Self.setupSeed.isEmpty {
+                    AgentDelegate.showWindow = { showWindow() }
+                    if !Self.setupSeed.isEmpty {
                         openWindow(id: Self.setupWindowID)
+                    } else if !model.isConfigured || Self.opensWindowAtLaunch {
+                        showWindow()
                     }
                     await demoPopupIfRequested()
                 }
@@ -182,9 +229,39 @@ struct SkyGlanceApp: App {
         }
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+
+        // The same panel as an ordinary window, for when the menu bar item is hidden
+        // behind the notch, or was never noticed.
+        Window("SkyGlance", id: SkyGlanceApp.skyWindowID) {
+            PanelView(model: model)
+        }
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
+        Window("Logbook", id: SkyGlanceApp.logbookWindowID) {
+            LogbookView(model: model)
+                .onAppear { NSApp.activate(ignoringOtherApps: true) }
+        }
+        .defaultSize(width: 880, height: 520)
     }
 
+    @MainActor
+    private func showWindow() {
+        openWindow(id: model.isConfigured ? Self.skyWindowID : Self.setupWindowID)
+        // The app is .accessory, so the window opens behind everything else without this.
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Not at login, and not in the runs that exist to draw or show one other thing.
+    private static var opensWindowAtLaunch: Bool {
+        let args = CommandLine.arguments
+        return !AgentDelegate.launchedAtLogin
+            && !args.contains("--render") && !args.contains("--demo-popup")
+    }
+
+    static let skyWindowID = "sky"
     static let setupWindowID = "setup"
+    static let logbookWindowID = "logbook"
 
     /// `SkyGlance --setup-at "lat,lon"` opens setup on a chosen coordinate
     /// without saving it, which is the only way to look at the coverage note for

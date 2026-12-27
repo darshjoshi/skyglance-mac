@@ -27,20 +27,45 @@ let policy = AlertPolicy()
 
 let client = FeedClient()
 let weather = WeatherClient()
-if let conditions = await weather.conditions(at: observer) {
-    print("Conditions: \(conditions.summary)\n")
+let conditions = await weather.conditions(at: observer)
+if let conditions {
+    print("Conditions: \(conditions.summary)")
+    print("Ground \(Int(conditions.groundElevationMetres)) m, pressure "
+          + "\(conditions.seaLevelPressureHPa.map { "\(Int($0)) hPa" } ?? "unknown"): "
+          + "\(Int(conditions.heightCorrectionFeet)) ft added to reported altitudes\n")
 }
 
 var qualifying: [String: (Interest, Sighting)] = [:]   // best score seen per aircraft
 var seenTotal = Set<String>()
 var seenVisible = Set<String>()
 var rounds = 0
+var best: BestInView?
+var bestChanges: [String] = []
+var roundsWithBest = 0
+let logbook = try Logbook(url: nil)   // in memory: this never touches the app's own
 let deadline = Date().addingTimeInterval(minutes * 60)
 
 print("Sampling for \(Int(minutes)) minutes…")
 while Date() < deadline {
     rounds += 1
-    let snapshot = await client.snapshot(around: observer, radiusNauticalMiles: 40, background: true)
+    let snapshot = await client.snapshot(around: observer, radiusNauticalMiles: 40, background: true,
+                                         heightCorrectionFeet: conditions?.heightCorrectionFeet ?? 0)
+    let visible = snapshot.isStale ? [] : snapshot.sightings.filter(profile.canSee)
+    let pick = BestInView.pick(from: visible, conditions: conditions, keeping: best?.sighting.id)
+    if let pick {
+        roundsWithBest += 1
+        if pick.sighting.id != best?.sighting.id {
+            let s = pick.sighting
+            bestChanges.append(String(
+                format: "  %-10@ %-5@ %6.0f ft  %4.1f km  %2.0f° %-3@  %@",
+                s.label as NSString, (s.typeCode ?? "?") as NSString, s.altitudeFeet,
+                s.slantRangeKm, s.elevationDegrees, s.lookDirection as NSString,
+                (pick.obstruction ?? "") as NSString))
+        }
+    }
+    best = pick
+    // Unlike the app, logs without weather or daylight: this is for tuning what counts as in view.
+    try logbook.record(visible.filter(\.isLargeEnoughToSee))
     for s in snapshot.sightings {
         seenTotal.insert(s.id)
         guard profile.canSee(s) else { continue }
@@ -84,6 +109,17 @@ of all traffic — the rest is behind you)
      capped at \(popupPolicy.maximumPerDay)/day, \(Int(popupPolicy.minimumGap / 60))-min gap\
 \(popupPolicy.requireDaylight ? ", daylight only" : ", day and night")
 """)
+
+try logbook.closeAll()
+let totals = try logbook.totals()
+print("""
+
+  something worth looking at in \(roundsWithBest) of \(rounds) samples
+  close enough to log (whatever the weather)  \(totals.passes) passes, \(totals.types) types
+""")
+if !bestChanges.isEmpty {
+    print("\nBest in view, in order:\n" + bestChanges.prefix(20).joined(separator: "\n"))
+}
 
 if !clearing.isEmpty {
     print("\nWhat would have alerted:")

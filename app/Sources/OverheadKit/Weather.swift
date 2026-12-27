@@ -6,6 +6,18 @@ public struct SkyConditions: Sendable {
     public let visibilityMetres: Double
     public let isDaylight: Bool
     public let fetchedAt: Date
+    /// Ground level where the observer is.
+    public var groundElevationMetres: Double = 0
+    public var seaLevelPressureHPa: Double?
+
+    /// What to add to a reported altitude to get the height above the observer.
+    ///
+    /// Aircraft report altitude as if the pressure were always 1013.25 hPa. Each hPa away from
+    /// that moves the reading by about 27 ft, so on a high-pressure day the error passes 500 ft,
+    /// which is most of the height of an aircraft on approach.
+    public var heightCorrectionFeet: Double {
+        ((seaLevelPressureHPa ?? 1013.25) - 1013.25) * 27.3 - groundElevationMetres / 0.3048
+    }
 
     public var summary: String {
         let seeing: String
@@ -52,7 +64,7 @@ public actor WeatherClient {
         components.queryItems = [
             .init(name: "latitude", value: String(query.latitude)),
             .init(name: "longitude", value: String(query.longitude)),
-            .init(name: "current", value: "cloud_cover,visibility,is_day"),
+            .init(name: "current", value: "cloud_cover,visibility,is_day,pressure_msl"),
         ]
         guard let url = components.url else { return cached }
 
@@ -63,7 +75,9 @@ public actor WeatherClient {
                 cloudCoverPercent: decoded.current.cloud_cover,
                 visibilityMetres: decoded.current.visibility,
                 isDaylight: decoded.current.is_day == 1,
-                fetchedAt: Date())
+                fetchedAt: Date(),
+                groundElevationMetres: decoded.elevation ?? 0,
+                seaLevelPressureHPa: decoded.current.pressure_msl)
             if cachedFor == query { cached = conditions }
             return conditions
         } catch {
@@ -79,7 +93,9 @@ private struct OpenMeteoResponse: Decodable {
         let cloud_cover: Int
         let visibility: Double
         let is_day: Int
+        let pressure_msl: Double?
     }
+    let elevation: Double?
     let current: Current
 }
 

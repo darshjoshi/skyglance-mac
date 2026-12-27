@@ -64,6 +64,7 @@ public enum Geometry {
 public struct ClosestApproach: Sendable {
     public let secondsAway: Double
     public let groundDistanceKm: Double
+    /// Above the observer.
     public let altitudeFeet: Double
     public let elevationDegrees: Double
     public let bearingDegrees: Double
@@ -80,6 +81,10 @@ public struct Sighting: Identifiable, Sendable {
     /// 0 when the aircraft reports no altitude; `altitudeIsKnown` tells the two apart.
     public let altitudeFeet: Double
     public let altitudeIsKnown: Bool
+    /// Above the observer, which is what decides how high in the sky it looks and how low it
+    /// feels. `altitudeFeet` is measured from sea level at standard pressure: over Madrid,
+    /// 2,000 ft up, an aircraft on short final reports an altitude below the runway's.
+    public let heightFeet: Double
     public let groundSpeedKnots: Double?
     public let trackDegrees: Double?
 
@@ -106,13 +111,17 @@ public struct Sighting: Identifiable, Sendable {
 }
 
 extension Sighting {
-    public init?(aircraft a: Aircraft, observer: Coordinate, sources: [String]) {
+    /// - Parameter heightCorrectionFeet: added to a reported altitude to give the height above
+    ///   the observer. See `SkyConditions.heightCorrectionFeet`.
+    public init?(aircraft a: Aircraft, observer: Coordinate, sources: [String],
+                 heightCorrectionFeet: Double = 0) {
         guard let coordinate = a.coordinate else { return nil }
         // alt_baro can read slightly negative near sea level in low pressure,
         // which would otherwise yield a negative elevation angle.
         let altitudeFeet = max(0, a.altitudeFeet ?? 0)
         let groundKm = Geometry.distanceKm(observer, coordinate)
-        let altitudeKm = altitudeFeet * Geometry.feetToKm
+        let heightFeet = a.altitudeFeet.map { max(0, $0 + heightCorrectionFeet) } ?? 0
+        let altitudeKm = heightFeet * Geometry.feetToKm
 
         self.id = a.hex
         self.callsign = a.callsign
@@ -122,6 +131,7 @@ extension Sighting {
         self.coordinate = coordinate
         self.altitudeFeet = altitudeFeet
         self.altitudeIsKnown = a.altitudeFeet != nil
+        self.heightFeet = heightFeet
         self.groundSpeedKnots = a.groundSpeedKnots
         self.trackDegrees = a.trackDegrees
         self.groundDistanceKm = groundKm
@@ -133,7 +143,7 @@ extension Sighting {
         self.isMilitary = a.isMilitary
         self.hasEmergency = a.hasEmergency
         self.closestApproach = Sighting.closestApproach(
-            observer: observer, coordinate: coordinate, altitudeFeet: altitudeFeet,
+            observer: observer, coordinate: coordinate, altitudeFeet: heightFeet,
             groundSpeedKnots: a.groundSpeedKnots, trackDegrees: a.trackDegrees,
             verticalRateFeetPerMinute: a.verticalRateFeetPerMinute)
     }
