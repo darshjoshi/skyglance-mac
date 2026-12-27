@@ -263,6 +263,10 @@ struct SkyGlanceApp: App {
                     } else if CommandLine.arguments.contains("--settings") {
                         openWindow(id: Self.settingsWindowID)
                         NSApp.activate(ignoringOtherApps: true)
+                    } else if Self.isFirstRunOfThisTestBuild(), model.isConfigured, !AgentDelegate.launchedAtLogin {
+                        // A test build is opened to be looked at, and the welcome is
+                        // the one part a set-up Mac would otherwise never show again.
+                        replayWelcome()
                     } else if !model.isConfigured || Self.opensWindowAtLaunch {
                         showWindow()
                     }
@@ -327,6 +331,7 @@ struct SkyGlanceApp: App {
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") { openWindow(id: Self.settingsWindowID) }
                     .keyboardShortcut(",", modifiers: .command)
+                Button("Replay Welcome…") { replayWelcome() }
             }
         }
 
@@ -335,6 +340,33 @@ struct SkyGlanceApp: App {
                 .onAppear { NSApp.activate(ignoringOtherApps: true) }
         }
         .defaultSize(width: 880, height: 520)
+    }
+
+    /// The welcome again, from its first screen, for a Mac that is already set
+    /// up. It starts from what is saved and saves only what is changed in it.
+    @MainActor
+    private func replayWelcome() {
+        route.open(at: .welcome, editing: false)
+        openWindow(id: Self.onboardingWindowID)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// True once for each new debug build, told apart by when it was built. Never
+    /// in a release build, and never on a run started with a flag, which is a
+    /// check taking a picture and not somebody opening the app.
+    private static func isFirstRunOfThisTestBuild() -> Bool {
+        #if DEBUG
+        guard !CommandLine.arguments.dropFirst().contains(where: { $0.hasPrefix("--") }),
+              let built = (try? Bundle.main.executableURL?.resourceValues(forKeys: [.contentModificationDateKey]))?
+                .contentModificationDate else { return false }
+        let stamp = built.timeIntervalSince1970
+        let key = "welcomeShownForBuild"
+        guard UserDefaults.standard.double(forKey: key) != stamp else { return false }
+        UserDefaults.standard.set(stamp, forKey: key)
+        return true
+        #else
+        return false
+        #endif
     }
 
     @MainActor

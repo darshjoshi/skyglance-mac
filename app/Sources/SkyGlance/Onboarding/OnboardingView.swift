@@ -60,6 +60,12 @@ struct OnboardingView: View {
     @State private var wantsNotifications = false
     @State private var opensAtLogin = true
 
+    /// The welcome shown again on a Mac that is already set up. Walking through
+    /// it, or closing it partway, leaves the saved spot and settings as they were;
+    /// only something changed on a screen is saved.
+    @State private var isReplay = false
+    @State private var textAtStart: String?
+
     init(model: SkyModel, startAt: Step = .welcome, isEditing: Bool = false, onDone: @escaping () -> Void) {
         self.model = model
         self.isEditing = isEditing
@@ -132,12 +138,15 @@ struct OnboardingView: View {
             } else if let known = model.observer, text.isEmpty {
                 text = LocationInput.format(known)
             }
+            isReplay = model.isConfigured && !isEditing
+            if isReplay { textAtStart = text }
             let saved = model.viewingProfile
             if saved.bearingHalfWidth < 180 {
                 facing = saved.bearingCenter
                 width = saved.bearingHalfWidth * 2
             }
-            opensAtLogin = true
+            // A first run offers it switched on. A replay shows what is set.
+            opensAtLogin = isReplay ? model.launchesAtLogin : true
         }
     }
 
@@ -653,6 +662,8 @@ struct OnboardingView: View {
     /// show its real sky.
     private func choosePlace() {
         guard let spot else { return }
+        // The saved spot, untouched: typed back in it would come out rounded.
+        if isReplay, text == textAtStart { go(.view); return }
         model.observer = spot
         model.spotName = spotName
         if isEditing { onDone() } else { go(.view) }
