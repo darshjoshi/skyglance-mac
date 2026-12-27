@@ -286,6 +286,17 @@ final class SkyModel: ObservableObject {
 
     // MARK: - Settings
 
+    /// What the user called their spot when they found it by name. Only a label:
+    /// nothing is looked up from it again.
+    var spotName: String? {
+        get { previewCoordinate == nil ? UserDefaults.standard.string(forKey: "spotName") : nil }
+        set {
+            guard previewCoordinate == nil else { return }
+            UserDefaults.standard.set(newValue, forKey: "spotName")
+            objectWillChange.send()
+        }
+    }
+
     /// Nil until the user says where they are. There is deliberately no default
     /// location: any guess would show someone a sky that is not theirs while
     /// looking exactly like a correctly configured app.
@@ -866,11 +877,7 @@ final class SkyModel: ObservableObject {
     /// VoiceOver on, this button still shows a card. Testing that routing needs
     /// a real alert.
     func showTestPopup() {
-        guard let observed = nearest.first else { return }
-        let s = observed.sighting
-        let interest = scorer.score(s)
-            ?? Interest(category: .rare, score: 100, reason: "test popup")
-        deliverPopup(s, interest)
+        _ = previewCard()
     }
 
     func sendTestNotification() {

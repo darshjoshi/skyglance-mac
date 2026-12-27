@@ -378,7 +378,7 @@ struct SkySettingsMenu: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Button("Change your spot…") { openWindow(id: SkyGlanceApp.setupWindowID) }
+        Button("Settings…") { openWindow(id: SkyGlanceApp.settingsWindowID) }
         Button("Logbook") { openWindow(id: SkyGlanceApp.logbookWindowID) }
         Button("Check again now") { model.refreshNow() }
         Divider()
@@ -459,6 +459,8 @@ enum WindowShot {
             take(titled: "SkyGlance Panel")
         } else if CommandLine.arguments.contains("--onboarding") {
             take(titled: "Welcome to SkyGlance")
+        } else if CommandLine.arguments.contains("--settings") {
+            take(titled: "SkyGlance Settings")
         }
     }
 
@@ -490,7 +492,8 @@ enum WindowShot {
 
     @MainActor static func takeIfAsked() {
         guard !CommandLine.arguments.contains("--window-panel"),
-              !CommandLine.arguments.contains("--onboarding") else { return }
+              !CommandLine.arguments.contains("--onboarding"),
+              !CommandLine.arguments.contains("--settings") else { return }
         take(titled: "SkyGlance")
     }
 

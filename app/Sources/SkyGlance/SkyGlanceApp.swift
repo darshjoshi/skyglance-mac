@@ -232,6 +232,7 @@ enum Entry {
 struct SkyGlanceApp: App {
     @NSApplicationDelegateAdaptor(AgentDelegate.self) private var delegate
     @StateObject private var model = SkyModel()
+    @StateObject private var route = OnboardingRoute()
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
@@ -258,8 +259,9 @@ struct SkyGlanceApp: App {
                     } else if CommandLine.arguments.contains("--onboarding") {
                         openWindow(id: Self.onboardingWindowID)
                         NSApp.activate(ignoringOtherApps: true)
-                    } else if !Self.setupSeed.isEmpty {
-                        openWindow(id: Self.setupWindowID)
+                    } else if CommandLine.arguments.contains("--settings") {
+                        openWindow(id: Self.settingsWindowID)
+                        NSApp.activate(ignoringOtherApps: true)
                     } else if !model.isConfigured || Self.opensWindowAtLaunch {
                         showWindow()
                     }
@@ -268,36 +270,36 @@ struct SkyGlanceApp: App {
         }
         .menuBarExtraStyle(.window)
 
-        // Setup is a real window, not a sheet on the panel. A sheet presented from
-        // a MenuBarExtra(.window) can appear detached or take the panel down with
-        // it — and on first run the panel isn't open anyway, so there is nothing
-        // to present from.
-        Window("SkyGlance Setup", id: SkyGlanceApp.setupWindowID) {
-            SetupView(model: model, seedText: Self.setupSeed,
-                      isFirstRun: !model.isConfigured) {
-                NSApp.keyWindow?.close()
-            }
-            .onAppear {
-                // The app is .accessory, so it has to be pulled forward
-                // explicitly or the window opens behind whatever you were doing.
-                NSApp.activate(ignoringOtherApps: true)
-            }
-        }
-        .windowResizability(.contentSize)
-        .defaultPosition(.center)
-
         // First run. Its own window, because it fills the whole of it, title bar and all.
         Window("Welcome to SkyGlance", id: SkyGlanceApp.onboardingWindowID) {
-            OnboardingView(model: model, startAt: Self.onboardingStart) {
+            OnboardingView(model: model, startAt: route.visit == 0 ? Self.onboardingStart : route.start,
+                           isEditing: route.isEditing) {
                 NSApp.keyWindow?.close()
-                openWindow(id: Self.skyWindowID)
+                if !route.isEditing { openWindow(id: Self.skyWindowID) }
             }
+            .id(route.visit)
             .ignoresSafeArea()
             // The page runs under the title bar, so the window is the page's
             // height and not that plus a title bar.
             .frame(width: OnboardingView.size.width,
                    height: OnboardingView.size.height - Self.titleBarHeight)
             .background(Color(hex: 0x070D1F).ignoresSafeArea())
+            .onAppear { NSApp.activate(ignoringOtherApps: true) }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
+        Window("SkyGlance Settings", id: SkyGlanceApp.settingsWindowID) {
+            SettingsView(model: model) { step in
+                route.open(at: step, editing: true)
+                openWindow(id: Self.onboardingWindowID)
+            }
+            .ignoresSafeArea()
+            // The page runs under the title bar, so the window is that much shorter.
+            .padding(.bottom, -Self.titleBarHeight)
+            .frame(width: SettingsView.width)
+            .background(SkyTheme.day.ground.ignoresSafeArea())
             .onAppear { NSApp.activate(ignoringOtherApps: true) }
         }
         .windowStyle(.hiddenTitleBar)
@@ -334,7 +336,7 @@ struct SkyGlanceApp: App {
     }
 
     static let skyWindowID = "sky"
-    static let setupWindowID = "setup"
+    static let settingsWindowID = "settings"
     static let onboardingWindowID = "onboarding"
     static let titleBarHeight = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled]).height
 
@@ -347,17 +349,6 @@ struct SkyGlanceApp: App {
         return step
     }
     static let logbookWindowID = "logbook"
-
-    /// `SkyGlance --setup-at "lat,lon"` opens setup on a chosen coordinate
-    /// without saving it, which is the only way to look at the coverage note for
-    /// a place you are not sitting in. `--render` cannot do it: ImageRenderer
-    /// draws neither the text field nor the picker, and never fires `onAppear`,
-    /// so the note it is meant to show is exactly what goes missing.
-    static var setupSeed: String {
-        let args = CommandLine.arguments
-        guard let i = args.firstIndex(of: "--setup-at"), i + 1 < args.count else { return "" }
-        return args[i + 1]
-    }
 
     /// `SkyGlance --demo-popup [seconds]` waits for a poll to land and then shows
     /// a popup for the nearest aircraft.

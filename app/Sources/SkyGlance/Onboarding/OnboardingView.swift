@@ -9,8 +9,26 @@ import SwiftUI
 ///
 /// Every screen does real work. The spot is saved when it is chosen, so the
 /// screens after it count real aircraft; nothing here is a canned example.
+/// Where the first-run window opens. Settings sends it to one screen to change
+/// the spot or the view; then that screen is the whole visit.
+@MainActor
+final class OnboardingRoute: ObservableObject {
+    @Published private(set) var start: OnboardingView.Step = .welcome
+    @Published private(set) var isEditing = false
+    /// Changes with every opening, so the screens start afresh.
+    @Published private(set) var visit = 0
+
+    func open(at step: OnboardingView.Step, editing: Bool) {
+        start = step
+        isEditing = editing
+        visit += 1
+    }
+}
+
 struct OnboardingView: View {
     @ObservedObject var model: SkyModel
+    /// Only the screen it opened on, with Cancel in place of Back.
+    var isEditing = false
     var onDone: () -> Void
 
     static let size = CGSize(width: 920, height: 660)
@@ -42,8 +60,9 @@ struct OnboardingView: View {
     @State private var wantsNotifications = false
     @State private var opensAtLogin = true
 
-    init(model: SkyModel, startAt: Step = .welcome, onDone: @escaping () -> Void) {
+    init(model: SkyModel, startAt: Step = .welcome, isEditing: Bool = false, onDone: @escaping () -> Void) {
         self.model = model
+        self.isEditing = isEditing
         self.onDone = onDone
         _step = State(initialValue: startAt)
     }
@@ -348,7 +367,7 @@ struct OnboardingView: View {
                 : locationDenied
                 ? "macOS is keeping your location from SkyGlance, which is fine. A town, an address or coordinates all work."
                 : "Your exact spot stays on this Mac. Only a position rounded to about 1 km goes out, to ask what’s flying there. A place name is looked up with Apple Maps.",
-            stepLabel: "Step 1 of 4",
+            stepLabel: isEditing ? "" : "Step 1 of 4",
             right: {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Place or coordinates").font(SkyFont.text(13, weight: .semibold))
@@ -375,7 +394,7 @@ struct OnboardingView: View {
             },
             back: wrongSign != nil ? ("Keep it", { keepAsTyped() })
                 : silent ? ("Use it anyway", { acceptedSilence = true; choosePlace() })
-                : ("Back", { go(.welcome) }),
+                : isEditing ? ("Cancel", { onDone() }) : ("Back", { go(.welcome) }),
             next: wrongSign.map { fixed in ("Use \(LocationInput.format(fixed))", { text = LocationInput.format(fixed) }) }
                 ?? (silent ? ("Choose another place", { text = "" }) : ("This is my spot", { choosePlace() })),
             nextEnabled: wrongSign != nil || silent || canContinue)
@@ -397,7 +416,7 @@ struct OnboardingView: View {
         } else if case .failed(let why) = locator.state, spot == nil {
             VStack(alignment: .leading, spacing: 4) {
                 Text(why).foregroundStyle(Self.mute).fixedSize(horizontal: false, vertical: true)
-                Button("Open Location Settings") { SetupView.openLocationSettings() }
+                Button("Open Location Settings") { OneShotLocation.openLocationSettings() }
                     .buttonStyle(.plain).underline().font(SkyFont.text(15, weight: .semibold))
             }
         } else if spot != nil {
@@ -425,7 +444,7 @@ struct OnboardingView: View {
     private var view: some View {
         page(title: "Which way do you look?",
              body: "Drag the light to match your window, balcony or garden. SkyGlance only points at planes you can really see.",
-             stepLabel: "Step 2 of 4",
+             stepLabel: isEditing ? "" : "Step 2 of 4",
              right: {
                  VStack(alignment: .leading, spacing: 8) {
                      Text(viewWords).font(SkyFont.text(15, weight: .semibold))
@@ -440,10 +459,10 @@ struct OnboardingView: View {
                          .buttonStyle(OnboardingButton(isPrimary: false, height: 34))
                  }
              },
-             back: ("Back", { go(.place) }),
+             back: isEditing ? ("Cancel", { onDone() }) : ("Back", { go(.place) }),
              next: ("That’s my view", {
                  model.viewingProfile = profile
-                 go(.alerts)
+                 if isEditing { onDone() } else { go(.alerts) }
              }))
     }
 
@@ -635,7 +654,8 @@ struct OnboardingView: View {
     private func choosePlace() {
         guard let spot else { return }
         model.observer = spot
-        go(.view)
+        model.spotName = spotName
+        if isEditing { onDone() } else { go(.view) }
     }
 
     private func finishUp() {
