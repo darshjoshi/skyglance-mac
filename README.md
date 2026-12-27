@@ -125,6 +125,11 @@ your spot in Apple Maps and choose *Copy Coordinates*, or read them off any map 
 > immediately drops to accessory, which gets both — no Dock icon, no menu bar of its own, and a
 > location button that works.
 
+**Finding it again.** SkyGlance lives in the menu bar as `✈`. Opening the app also shows the same
+view in an ordinary window, which you can close without quitting. If the `✈` is hidden behind the
+notch on a crowded menu bar, open SkyGlance again to bring the window back. It stays out of the way
+when it launches at login.
+
 **What you can see from there.** *All around* by default. Choose a direction if a building or a hill
 blocks half your sky: aircraft outside the arc still appear, dimmed, but never trigger an alert.
 

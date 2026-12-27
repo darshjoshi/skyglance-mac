@@ -425,6 +425,8 @@ struct SetupView: View {
             model.observer = coordinate
             if isFirstRun { model.requestNotificationPermission() }
             onDone()
+            // Otherwise "Start Watching" closes the only window there is.
+            if isFirstRun { AgentDelegate.showWindow?() }
         }
     }
 }
