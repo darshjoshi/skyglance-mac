@@ -26,6 +26,9 @@ struct SkyPanelView: View {
         .font(SkyFont.body)
         .environment(\.colorScheme, theme.time == .day ? .light : .dark)
         .sheet(isPresented: $showingSources) { DataSourcesSheet(isPresented: $showingSources) }
+        // Looked at again each time the panel opens, so the line goes away as
+        // soon as the switch in System Settings is turned on.
+        .onAppear { model.refreshNotificationPermission() }
     }
 
     /// "Not set up yet" and "quiet sky" are opposite situations, and only one of
@@ -190,8 +193,16 @@ struct SkyPanelView: View {
             // A switched-off permission is silent otherwise: alerts would be
             // counted as sent that macOS never showed.
             if model.notificationsAllowed == false {
-                Text("Notifications are off. Turn them on in System Settings.")
-                    .foregroundStyle(.orange)
+                Button { model.turnOnNotifications() } label: {
+                    Text(model.notificationsNeverAsked
+                         ? "Notifications are off. Turn them on"
+                         : "Notifications are off. Open System Settings")
+                        .underline()
+                        .foregroundStyle(.orange)
+                        .frame(height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             Text("Positions from \(model.sources.isEmpty ? "adsb.fi and adsb.lol" : model.sources.joined(separator: " and "))")
                 .font(SkyFont.text(11))

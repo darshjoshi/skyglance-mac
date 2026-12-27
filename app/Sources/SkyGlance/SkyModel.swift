@@ -53,6 +53,10 @@ final class SkyModel: ObservableObject {
     /// Nil until asked. Surfaced in the footer, because alerts are the whole
     /// product and a silent denial makes the app look broken for no visible reason.
     @Published private(set) var notificationsAllowed: Bool?
+    /// True when macOS has not yet been asked, which is different from being told no:
+    /// the app can still ask. This happens when settings arrive without the setup
+    /// screens having run, as they do from a backup or an earlier version.
+    @Published private(set) var notificationsNeverAsked = false
 
     /// Popups fired today, alongside `alertsToday`. Two channels, two counts —
     /// showing one total would make the footer lie about whichever fired.
@@ -426,9 +430,28 @@ final class SkyModel: ObservableObject {
 
     func refreshNotificationPermission() {
         UNUserNotificationCenter.current().getNotificationSettings { [weak self] settings in
-            let allowed = settings.authorizationStatus == .authorized
-                || settings.authorizationStatus == .provisional
-            Task { @MainActor in self?.notificationsAllowed = allowed }
+            let status = settings.authorizationStatus
+            let allowed = status == .authorized || status == .provisional
+            Task { @MainActor in
+                self?.notificationsAllowed = allowed
+                self?.notificationsNeverAsked = status == .notDetermined
+            }
+        }
+    }
+
+    /// The one thing to do about notifications being off, whichever way they are off.
+    ///
+    /// If macOS has never been asked, this asks, which shows its own prompt. If
+    /// the answer was no, only the user can change it, so this opens the page of
+    /// System Settings where they can.
+    func turnOnNotifications() {
+        if notificationsNeverAsked {
+            UNUserNotificationCenter.current()
+                .requestAuthorization(options: [.alert, .sound]) { [weak self] _, _ in
+                    Task { @MainActor in self?.refreshNotificationPermission() }
+                }
+        } else if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+            NSWorkspace.shared.open(url)
         }
     }
 
