@@ -189,8 +189,10 @@ struct SkySceneView: View {
                 .accessibilityHidden(true)
 
             if mode == .map {
+                // The panel's map is too small for the building points: a couple of
+                // miles of them shrink to a smudge on the spot. The window keeps them.
                 SkyMapView(planes: planes, selectedID: selectedID, profile: profile,
-                           observer: observer, surroundings: surroundings, onPick: onPick)
+                           observer: observer, surroundings: compact ? nil : surroundings, onPick: onPick)
                     .transition(.opacity)
             } else {
                 if mode == .dome { compass }
