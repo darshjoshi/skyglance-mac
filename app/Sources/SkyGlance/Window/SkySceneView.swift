@@ -272,7 +272,7 @@ struct SkySceneView: View {
         for i in order.prefix(compact ? 1 : 9) {
             let p = result[i]
             let chosen = p.id == selectedID
-            let width = CGFloat(p.plane.sighting.label.count) * 8 + 18
+            let width = CGFloat((compact ? p.plane.sighting.shortName : p.plane.sighting.label).count) * 8 + 18
             let rect = CGRect(x: p.point.x - width / 2, y: p.point.y + p.size / 2 + 1, width: width, height: 22)
             if chosen {
                 result[i].nameAbove = rect.maxY > size.height - 4
@@ -290,8 +290,15 @@ struct SkySceneView: View {
         let layout = self.layout
         return ForEach(placed) { p in
             let s = p.plane.sighting
+            // The panel is a glance. Only what could be picked out by eye is drawn as
+            // an aircraft there; the rest are specks, enough to say the sky is busy
+            // without burying the few worth a look.
+            if compact, !p.prominent {
+                Circle().fill(Color.white.opacity(0.55)).frame(width: 3, height: 3)
+                    .position(p.point).allowsHitTesting(false).accessibilityHidden(true)
+            } else {
             Button { onPick(p.id) } label: {
-                PlaneMark(name: s.label, heading: layout.heading(of: s, mode: mode), size: p.size,
+                PlaneMark(name: compact ? s.shortName : s.label, heading: layout.heading(of: s, mode: mode), size: p.size,
                           isSelected: p.id == selectedID, showsName: p.showsName,
                           isDim: !p.prominent, nameAbove: p.nameAbove, isRotorcraft: s.isRotorcraft)
             }
@@ -299,6 +306,7 @@ struct SkySceneView: View {
             .accessibilityLabel(s.spokenPlace)
             .position(p.point)
             .zIndex(p.id == selectedID ? 2 : (p.prominent ? 1 : 0))
+            }
             // A mark steps to its new place when a poll lands; it does not glide
             // there. Any glide, even of one mark, has SwiftUI redraw the whole sky
             // sixty times a second, and a second of that after every three-second

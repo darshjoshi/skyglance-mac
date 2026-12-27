@@ -53,6 +53,17 @@ public struct Surroundings: Codable, Sendable, Equatable {
     /// The skyline never claims more of the sky than this, in degrees. Whoever
     /// set up a spot chose it because they can see sky from it.
     static let highestSkyline = 18.0
+    /// Below this the skyline is drawn as it stands.
+    static let easedFrom = 10.0
+
+    /// Holds a tall building under `highestSkyline` without cutting it off there.
+    /// A hard limit drew every tower in a city to one flat height, which read as
+    /// a wall. Eased, a taller tower still stands taller, by less and less.
+    static func eased(_ degrees: Double) -> Double {
+        guard degrees > easedFrom else { return degrees }
+        let room = highestSkyline - easedFrom
+        return easedFrom + room * (1 - exp(-(degrees - easedFrom) / 12))
+    }
     /// How high up the observer probably is, when they have not said: level with
     /// the taller roofs of their own neighbourhood, and never lower than a fourth
     /// floor. Someone who set a spot up to watch aircraft can see over next door.
@@ -117,8 +128,7 @@ extension Surroundings {
             // One standing right on top of the observer is the one they are in.
             guard distance > Self.nearestMetres, distance <= Self.reachMetres,
                   building.height > eyeHeight else { continue }
-            let elevation = Float(min(Self.highestSkyline,
-                                      atan2(building.height - eyeHeight, distance) * 180 / .pi))
+            let elevation = Float(Self.eased(atan2(building.height - eyeHeight, distance) * 180 / .pi))
             var bearing = atan2(centre.x, centre.y) * 180 / .pi
             if bearing < 0 { bearing += 360 }
             let halfWidth = max(Self.skylineStep / 2, building.area.squareRoot() / distance * 90 / .pi)
@@ -217,7 +227,7 @@ public actor SurroundingsClient {
     /// A height the person set is part of the name too: the skyline from the
     /// street and from the thirtieth floor are different results.
     private static func key(_ c: Coordinate, eyeHeight: Double? = nil) -> String {
-        String(format: "%.4f_%.4f", c.latitude, c.longitude) + (eyeHeight.map { "_h\(Int($0.rounded()))" } ?? "")
+        String(format: "%.4f_%.4f", c.latitude, c.longitude) + (eyeHeight.map { "_h\(Int($0.rounded()))" } ?? "") + "_e"
     }
 
     /// What is on disk or in memory for a spot, without fetching.

@@ -6,6 +6,8 @@ struct SkyPanelView: View {
     @ObservedObject var model: SkyModel
     @Environment(\.openWindow) private var openWindow
     @State private var showingSources = false
+    /// The skyline from the spot, or the map around it. Kept between openings.
+    @AppStorage("panelShowsMap") private var showsMap = false
 
     static let width: CGFloat = 380
 
@@ -57,13 +59,19 @@ struct SkyPanelView: View {
         let words = model.headlineWords(for: subject)
         return VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
-                SkySceneView(mode: .horizon, theme: theme, planes: planes, selectedID: subject?.id,
+                SkySceneView(mode: showsMap ? .map : .horizon, theme: theme, planes: planes, selectedID: subject?.id,
                              profile: model.viewingProfile, observer: observer,
                              surroundings: model.surroundings,
                              size: SkySceneView.panelSize, compact: true,
                              onPick: { open($0) })
                     // A picture that is minutes old is shown faint, so it is not mistaken for now.
                     .opacity(model.isStale || model.error != nil ? 0.5 : 1)
+                if showsMap {
+                    // The map has place names all over it; the headline needs a shade to sit on.
+                    LinearGradient(colors: [Color(hex: 0x070D1F).opacity(0.92), Color(hex: 0x070D1F).opacity(0.7), .clear],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 150).allowsHitTesting(false)
+                }
                 VStack(alignment: .leading, spacing: 5) {
                     Text(words.head).font(SkyFont.headline(34)).lineLimit(2).minimumScaleFactor(0.7)
                     Text(words.sub).font(SkyFont.text(14, weight: .medium)).lineLimit(2)
@@ -77,9 +85,51 @@ struct SkyPanelView: View {
             }
             .frame(width: Self.width, height: SkySceneView.panelSize.height)
 
-            compassRow(theme)
-            list(planes.filter { $0.id != subject?.id }, theme)
+            if showsMap { theme.rule.frame(height: 1) } else { compassRow(theme) }
+            // Its own line, clear of the sky: over the picture it sat on the low
+            // aircraft, which are the ones a skyline hides.
+            HStack {
+                Text("\(planes.count) in range").font(SkyFont.text(12, weight: .semibold)).foregroundStyle(theme.mute)
+                Spacer()
+                viewSwitch
+            }
+            .padding(.leading, 20).padding(.trailing, 12).padding(.top, 8)
+            list(subject, Self.ranked(planes.filter { $0.id != subject?.id }), theme)
             footer(theme)
+        }
+    }
+
+    /// Skyline or map, as in the window.
+    private var viewSwitch: some View {
+        let theme = self.theme
+        return HStack(spacing: 2) {
+            ForEach([false, true], id: \.self) { map in
+                Button { showsMap = map } label: {
+                    Text(map ? "Map" : "Skyline")
+                        .font(SkyFont.text(12, weight: .semibold))
+                        .foregroundStyle(showsMap == map ? theme.buttonText : theme.ink)
+                        .padding(.horizontal, 11)
+                        .frame(height: 24)
+                        .background(showsMap == map ? theme.button : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(showsMap == map ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(theme.rule, in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    /// The order of the list: what you could pick out by eye first, then what is
+    /// in your view, and the nearest first within each.
+    static func ranked(_ planes: [Observed]) -> [Observed] {
+        func rank(_ p: Observed) -> Int {
+            p.isVisible && p.sighting.isLargeEnoughToSee ? 0 : (p.isVisible ? 1 : 2)
+        }
+        return planes.sorted {
+            let a = rank($0), b = rank($1)
+            return a != b ? a < b : $0.sighting.slantRangeKm < $1.sighting.slantRangeKm
         }
     }
 
@@ -111,7 +161,7 @@ struct SkyPanelView: View {
     }
 
     @ViewBuilder
-    private func list(_ others: [Observed], _ theme: SkyTheme) -> some View {
+    private func list(_ subject: Observed?, _ others: [Observed], _ theme: SkyTheme) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             if others.isEmpty, model.bestObserved == nil {
                 if let intended = model.likelyIntendedObserver {
@@ -132,30 +182,49 @@ struct SkyPanelView: View {
                             "You will get a card when a plane is high and close enough to pick out.", theme)
                 }
             } else {
-                ForEach(others.prefix(5)) { plane in
-                    let s = plane.sighting
-                    Button { open(plane.id) } label: {
-                        HStack(spacing: 12) {
-                            PlaneGlyph(isRotorcraft: s.isRotorcraft).fill(theme.ink).frame(width: 22, height: 22)
-                                .rotationEffect(.degrees(s.trackDegrees ?? 0))
-                            Text(s.shortName).font(SkyFont.text(14, weight: .medium)).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(plane.isVisible
-                                 ? LookWords.place(bearingDegrees: s.bearingDegrees,
-                                                   elevationDegrees: s.elevationDegrees)
-                                 : "Behind you")
-                                .foregroundStyle(theme.mute).lineLimit(1)
-                        }
-                        .padding(.horizontal, 8)
-                        .frame(height: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+                // The one the headline is about leads, marked as it is in the sky.
+                if let subject { row(subject, theme, isBest: true) }
+                if !others.isEmpty {
+                    Text(subject == nil ? "Nearest first" : "Also up there, nearest first")
+                        .font(SkyFont.text(11, weight: .semibold))
+                        .foregroundStyle(theme.mute)
+                        .padding(.leading, 8).padding(.top, 8).padding(.bottom, 2)
                 }
+                ForEach(others.prefix(subject == nil ? 5 : 4)) { row($0, theme, isBest: false) }
             }
         }
         .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// One aircraft: what it is, how far, and where to look. One that is too far
+    /// to pick out is fainter, so the eye lands on the ones that are not.
+    private func row(_ plane: Observed, _ theme: SkyTheme, isBest: Bool) -> some View {
+        let s = plane.sighting
+        let worthALook = isBest || (plane.isVisible && s.isLargeEnoughToSee)
+        return Button { open(plane.id) } label: {
+            HStack(spacing: 12) {
+                PlaneGlyph(isRotorcraft: s.isRotorcraft).fill(isBest ? SkyTheme.amber : theme.ink)
+                    .frame(width: 22, height: 22)
+                    .rotationEffect(.degrees(s.trackDegrees ?? 0))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(s.shortName).font(SkyFont.text(14, weight: isBest ? .semibold : .medium)).lineLimit(1)
+                    Text(Distance.format(kilometres: s.slantRangeKm) + " away"
+                         + (worthALook ? "" : (plane.isVisible ? ", too far to pick out" : "")))
+                        .font(SkyFont.text(11)).foregroundStyle(theme.mute).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                Text(plane.isVisible
+                     ? LookWords.place(bearingDegrees: s.bearingDegrees, elevationDegrees: s.elevationDegrees)
+                     : "Behind you")
+                    .foregroundStyle(theme.mute).lineLimit(1)
+            }
+            .opacity(worthALook ? 1 : 0.6)
+            .padding(.horizontal, 8)
+            .frame(height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     private func message(_ title: String, _ body: String, _ theme: SkyTheme) -> some View {
