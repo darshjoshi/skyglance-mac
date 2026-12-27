@@ -129,6 +129,15 @@ final class SurroundingsTests: XCTestCase {
                        height: height, heightIsKnown: known)
     }
 
+    func testAHigherEyeSeesALowerSkyline() {
+        // A 40 m block 500 m east. From the street it stands up; from 90 m it is below you.
+        let block = block(east: 500, north: -10, side: 20, height: 40)
+        let street = Surroundings(buildings: [block], latitude: 0, longitude: 0, release: "test", eyeHeight: 2)
+        let tower = Surroundings(buildings: [block], latitude: 0, longitude: 0, release: "test", eyeHeight: 90)
+        XCTAssertGreaterThan(street.skyline.max() ?? 0, 3)
+        XCTAssertEqual(tower.skyline.max() ?? 0, 0, accuracy: 0.001)
+    }
+
     func testSkylineRisesWhereTheBuildingsAre() {
         // A 112 m tower 1 km due east, seen from 12 m up: atan(100 / 1010) is 5.65 degrees.
         let tower = block(east: 1_000, north: -10, side: 20, height: 112)

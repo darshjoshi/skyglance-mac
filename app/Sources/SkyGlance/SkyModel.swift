@@ -533,14 +533,33 @@ final class SkyModel: ObservableObject {
     /// reasons, and none of them is a reason to start this fetch again.
     private var surroundingsSpot: Coordinate?
 
-    private func loadSurroundings(around coordinate: Coordinate) {
+    /// How far above the ground the person's eyes are, in metres, when they have
+    /// said. Nil works it out from the buildings around the spot, which is right
+    /// for most people and wrong for someone on a high floor among low roofs.
+    var eyeHeight: Double? {
+        get {
+            let saved = UserDefaults.standard.double(forKey: "eyeHeightMetres")
+            return saved > 0 ? saved : nil
+        }
+        set {
+            objectWillChange.send()
+            if let newValue { UserDefaults.standard.set(newValue, forKey: "eyeHeightMetres") }
+            else { UserDefaults.standard.removeObject(forKey: "eyeHeightMetres") }
+            // The skyline is the view from that height, so it is worked out again.
+            surroundingsSpot = nil
+            if let observer { loadSurroundings(around: observer, keepingOld: true) }
+        }
+    }
+
+    private func loadSurroundings(around coordinate: Coordinate, keepingOld: Bool = false) {
         guard coordinate != surroundingsSpot else { return }
         surroundingsSpot = coordinate
         surroundingsTask?.cancel()
-        surroundings = nil
+        if !keepingOld { surroundings = nil }
+        let eyeHeight = eyeHeight
         surroundingsTask = Task { [weak self, surroundingsClient] in
             do {
-                let found = try await surroundingsClient.surroundings(near: coordinate)
+                let found = try await surroundingsClient.surroundings(near: coordinate, eyeHeight: eyeHeight)
                 guard !Task.isCancelled else { return }
                 self?.surroundings = found
             } catch {

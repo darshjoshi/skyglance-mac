@@ -55,6 +55,17 @@ struct SettingsView: View {
                     toggle("Open at login",
                            Binding(get: { model.launchesAtLogin }, set: { _ in model.toggleLaunchAtLogin() }))
                 }
+                row("How high up you are", "Sets which buildings stand in your skyline") {
+                    Picker("How high up you are", selection: Binding(get: { model.eyeHeight ?? 0 },
+                                                                     set: { model.eyeHeight = $0 > 0 ? $0 : nil })) {
+                        Text("Work it out").tag(0.0)
+                        Text("Ground floor").tag(2.0)
+                        Text("A few floors up").tag(12.0)
+                        Text("A high floor").tag(35.0)
+                        Text("Above the rooftops").tag(90.0)
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
                 row("Distances", nil) {
                     Picker("Distances", selection: Binding(get: { model.distanceUnit },
                                                            set: { model.distanceUnit = $0 })) {

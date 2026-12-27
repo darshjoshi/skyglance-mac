@@ -214,13 +214,15 @@ public actor SurroundingsClient {
 
     /// Results are filed by the spot itself, to about ten metres, because the
     /// skyline is the view from exactly there. The file never leaves this Mac.
-    private static func key(_ c: Coordinate) -> String {
-        String(format: "%.4f_%.4f", c.latitude, c.longitude)
+    /// A height the person set is part of the name too: the skyline from the
+    /// street and from the thirtieth floor are different results.
+    private static func key(_ c: Coordinate, eyeHeight: Double? = nil) -> String {
+        String(format: "%.4f_%.4f", c.latitude, c.longitude) + (eyeHeight.map { "_h\(Int($0.rounded()))" } ?? "")
     }
 
     /// What is on disk or in memory for a spot, without fetching.
-    public func cached(near coordinate: Coordinate) -> Surroundings? {
-        let key = Self.key(coordinate)
+    public func cached(near coordinate: Coordinate, eyeHeight: Double? = nil) -> Surroundings? {
+        let key = Self.key(coordinate, eyeHeight: eyeHeight)
         if let known = memory[key] { return known }
         guard let folder,
               let data = try? Data(contentsOf: folder.appendingPathComponent("surroundings-\(key).json")),
@@ -231,7 +233,7 @@ public actor SurroundingsClient {
 
     /// The surroundings of a spot, from the cache if they are there, else fetched.
     public func surroundings(near coordinate: Coordinate, eyeHeight: Double? = nil) async throws -> Surroundings {
-        if let known = cached(near: coordinate) { return known }
+        if let known = cached(near: coordinate, eyeHeight: eyeHeight) { return known }
         let centre = Self.centre(for: coordinate)
         let release = try await newestRelease()
         guard let url = URL(string: "\(Self.host)/tiles/\(release)/buildings.pmtiles") else { throw Failure.noRelease }
@@ -259,7 +261,7 @@ public actor SurroundingsClient {
                            (coordinate.latitude - centre.latitude) * 111_200)
         let result = Surroundings(buildings: buildings, latitude: centre.latitude, longitude: centre.longitude,
                                   release: release, observerOffset: offset, eyeHeight: eyeHeight)
-        let key = Self.key(coordinate)
+        let key = Self.key(coordinate, eyeHeight: eyeHeight)
         memory[key] = result
         if let folder, let data = try? JSONEncoder().encode(result) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
