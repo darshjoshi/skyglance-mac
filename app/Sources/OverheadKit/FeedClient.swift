@@ -1,8 +1,8 @@
 import Foundation
 
 // ── Wire format ───────────────────────────────────────────────────────────────
-// adsb.lol, airplanes.live and adsb.fi all emit readsb/tar1090 JSON, so one
-// decoder covers all three. Your own receiver emits the same shape.
+// adsb.lol and adsb.fi both emit readsb/tar1090 JSON, so one decoder covers
+// them. Your own receiver emits the same shape.
 
 /// `alt_baro` is a number in flight and the string "ground" on the ground.
 /// Decoding it as Double fails on the ground — the classic ADS-B parsing bug.
@@ -32,8 +32,8 @@ public struct Aircraft: Decodable, Sendable {
     public let typeCode: String?
     public let description: String?
     public let operatorName: String?
-    public let latitude: Double?
-    public let longitude: Double?
+    public private(set) var latitude: Double?
+    public private(set) var longitude: Double?
     public let barometricAltitude: BarometricAltitude?
     public let groundSpeedKnots: Double?
     public let trackDegrees: Double?
@@ -66,6 +66,20 @@ public struct Aircraft: Decodable, Sendable {
         return Coordinate(latitude: latitude, longitude: longitude)
     }
 
+    /// Where this aircraft should be after `seconds` of holding its course. Half a minute
+    /// is well inside `trustedPredictionWindow`: the measured error at 30 s is 0.11 km.
+    func advanced(by seconds: TimeInterval) -> Aircraft {
+        guard let latitude, let longitude, let speed = groundSpeedKnots,
+              let track = trackDegrees, !isOnGround else { return self }
+        let km = speed * Geometry.knotsToKmPerSecond * seconds
+        let heading = Geometry.radians(track)
+        var moved = self
+        moved.latitude = latitude + km * cos(heading) / Geometry.kmPerDegreeLatitude
+        moved.longitude = longitude + km * sin(heading)
+            / (Geometry.kmPerDegreeLatitude * max(0.01, cos(Geometry.radians(latitude))))
+        return moved
+    }
+
     public var altitudeFeet: Double? {
         guard let barometricAltitude else { return nil }
         return barometricAltitude.isOnGround ? 0 : barometricAltitude.feet
@@ -95,20 +109,20 @@ public struct FeedSource: Sendable {
     // Each of these coarsens the coordinate before it goes on the wire. The
     // rounding lives here, at the last moment before the request is built, so
     // there is no path that reaches a feed with the user's exact position.
-    public static let all: [FeedSource] = [
-        FeedSource(name: "adsb.lol", minimumInterval: 1.0) { c, r in
-            let q = c.coarsenedForQuery
-            return URL(string: "https://api.adsb.lol/v2/point/\(q.latitude)/\(q.longitude)/\(r)")
-        },
-        FeedSource(name: "airplanes.live", minimumInterval: 1.0) { c, r in
-            let q = c.coarsenedForQuery
-            return URL(string: "https://api.airplanes.live/v2/point/\(q.latitude)/\(q.longitude)/\(r)")
-        },
-        FeedSource(name: "adsb.fi", minimumInterval: 1.0) { c, r in
-            let q = c.coarsenedForQuery
-            return URL(string: "https://opendata.adsb.fi/api/v2/lat/\(q.latitude)/lon/\(q.longitude)/dist/\(r)")
-        },
-    ]
+    //
+    // airplanes.live was a third source until it began requiring a paid key and
+    // answering 403 to everyone else. Don't re-add it without their agreement.
+    static let adsbLol = FeedSource(name: "adsb.lol", minimumInterval: 1.0) { c, r in
+        let q = c.coarsenedForQuery
+        return URL(string: "https://api.adsb.lol/v2/point/\(q.latitude)/\(q.longitude)/\(r)")
+    }
+    // Its limit is one a second, and two sent exactly a second apart can arrive closer
+    // together than that.
+    static let adsbFi = FeedSource(name: "adsb.fi", minimumInterval: 1.5) { c, r in
+        let q = c.coarsenedForQuery
+        return URL(string: "https://opendata.adsb.fi/api/v3/lat/\(q.latitude)/lon/\(q.longitude)/dist/\(r)")
+    }
+    public static let all: [FeedSource] = [adsbLol, adsbFi]
 }
 
 public struct SourceHealth: Sendable {
@@ -118,7 +132,6 @@ public struct SourceHealth: Sendable {
     public var openUntil: Date = .distantPast
     public var lastLatency: TimeInterval?
     public var lastError: String?
-    public var isCircuitOpen: Bool { Date() < openUntil }
 }
 
 public struct Snapshot: Sendable {
@@ -133,53 +146,100 @@ public struct Snapshot: Sendable {
 // ── Client ────────────────────────────────────────────────────────────────────
 
 public actor FeedClient {
+    /// adsb.lol's last answer while standing in for adsb.fi.
+    private struct Standby {
+        let place: String
+        let aircraft: [Aircraft]
+        let askedAt: Date
+        /// How long that answer can be carried forward along each aircraft's track.
+        static let lifetime: TimeInterval = 30
+    }
+
     private let session: URLSession
     private let userAgent: String
+    private let now: @Sendable () -> Date
     private var health: [String: SourceHealth] = [:]
     private var nextSlot: [String: Date] = [:]
-    private var lastGoodSnapshot: Snapshot?
+    private var allowance = Allowance()
+    private var standby: Standby?
+    /// The last good answer for each place. Keyed, because a failure while asking about
+    /// one location must never be papered over with another location's sky.
+    private var lastGood: [String: Snapshot] = [:]
 
     private let failuresBeforeOpen = 3
     private let breakerCooldown: TimeInterval = 30
     private let maxQueueWait: TimeInterval = 4
+    private let maximumStaleness: TimeInterval = 5 * 60
+    private let placesRemembered = 4
+    /// Both feeds agreeing that nothing is there is worth re-checking only occasionally.
+    private let emptySkyRecheck: TimeInterval = 5 * 60
 
     public init(userAgent: String = "SkyGlance/0.1 (+https://github.com/darshjoshi/skyglance-mac)") {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 6
-        config.waitsForConnectivity = false
-        self.session = URLSession(configuration: config)
+        self.init(userAgent: userAgent, configuration: .ephemeral, now: { Date() })
+    }
+
+    /// Lets the tests answer requests themselves and move the clock.
+    init(userAgent: String, configuration: URLSessionConfiguration,
+         now: @escaping @Sendable () -> Date) {
+        configuration.timeoutIntervalForRequest = 6
+        configuration.waitsForConnectivity = false
+        self.session = URLSession(configuration: configuration)
         self.userAgent = userAgent
+        self.now = now
         for source in FeedSource.all { health[source.name] = SourceHealth() }
     }
 
     public func healthReport() -> [String: SourceHealth] { health }
 
-    /// Query every source in parallel and union the results. Merging rather than
-    /// failing over buys both redundancy and roughly 15% more aircraft.
-    public func snapshot(around observer: Coordinate, radiusNauticalMiles: Int = 60) async -> Snapshot {
-        let results = await withTaskGroup(of: (String, [Aircraft])?.self) { group in
-            for source in FeedSource.all {
-                group.addTask { [weak self] in
-                    guard let self else { return nil }
-                    return await self.fetch(source, observer, radiusNauticalMiles)
+    /// Everything airborne around `observer`.
+    ///
+    /// Asked once, on someone's behalf, both feeds are queried in parallel and merged.
+    /// `background` is for a loop that nobody is waiting on. It runs on adsb.fi alone,
+    /// because adsb.lol's daily allowance is far too small to poll, and turns to adsb.lol
+    /// only when adsb.fi fails or hears nothing.
+    public func snapshot(around observer: Coordinate, radiusNauticalMiles radius: Int = 60,
+                         background: Bool = false) async -> Snapshot {
+        let query = observer.coarsenedForQuery
+        let place = "\(query.latitude),\(query.longitude),\(radius)"
+        var results: [(String, [Aircraft])]
+        var standbyRanOut = false
+
+        if background {
+            let primary = await fetch(.adsbFi, observer, radius)
+            results = primary.map { [$0] } ?? []
+            if primary?.1.isEmpty ?? true {
+                await refreshStandby(place, observer, radius, primaryAnswered: primary != nil)
+                if let standby, standby.place == place {
+                    let age = now().timeIntervalSince(standby.askedAt)
+                    if age <= Standby.lifetime {
+                        results.append((FeedSource.adsbLol.name,
+                                        standby.aircraft.map { $0.advanced(by: age) }))
+                    } else {
+                        // adsb.lol does see traffic here, so an empty adsb.fi is a gap in
+                        // its receivers and not an empty sky.
+                        standbyRanOut = !standby.aircraft.isEmpty && age < maximumStaleness
+                    }
                 }
             }
-            var collected: [(String, [Aircraft])] = []
-            for await result in group { if let result { collected.append(result) } }
-            return collected
+        } else {
+            async let lol = fetch(.adsbLol, observer, radius)
+            async let fi = fetch(.adsbFi, observer, radius)
+            results = [await lol, await fi].compactMap { $0 }
         }
 
-        guard !results.isEmpty else {
-            if let stale = lastGoodSnapshot {
-                return Snapshot(sightings: stale.sightings, capturedAt: stale.capturedAt,
-                                contributingSources: stale.contributingSources,
+        let captured = now()
+        guard !results.isEmpty, !standbyRanOut else {
+            if let old = lastGood[place],
+               captured.timeIntervalSince(old.capturedAt) < maximumStaleness {
+                return Snapshot(sightings: old.sightings, capturedAt: old.capturedAt,
+                                contributingSources: old.contributingSources,
                                 isDegraded: true, isStale: true, error: nil)
             }
-            return Snapshot(sightings: [], capturedAt: Date(), contributingSources: [],
+            return Snapshot(sightings: [], capturedAt: captured, contributingSources: [],
                             isDegraded: true, isStale: false, error: "all sources unavailable")
         }
 
-        // Union by ICAO hex; freshest position wins, missing fields backfilled.
+        // Union by ICAO hex; the freshest position wins.
         var best: [String: (Aircraft, Set<String>)] = [:]
         for (name, aircraft) in results {
             for a in aircraft {
@@ -202,57 +262,102 @@ public actor FeedClient {
             return Sighting(aircraft: aircraft, observer: observer, sources: names.sorted())
         }
 
-        let snapshot = Snapshot(sightings: sightings, capturedAt: Date(),
-                                contributingSources: results.map(\.0).sorted(),
-                                isDegraded: results.count < 2, isStale: false, error: nil)
-        lastGoodSnapshot = snapshot
+        let names = results.map(\.0).sorted()
+        let snapshot = Snapshot(sightings: sightings, capturedAt: captured,
+                                contributingSources: names,
+                                isDegraded: background ? !names.contains(FeedSource.adsbFi.name)
+                                                       : names.count < 2,
+                                isStale: false, error: nil)
+        remember(snapshot, at: place)
         return snapshot
+    }
+
+    private func remember(_ snapshot: Snapshot, at place: String) {
+        lastGood[place] = snapshot
+        if lastGood.count > placesRemembered,
+           let oldest = lastGood.min(by: { $0.value.capturedAt < $1.value.capturedAt }) {
+            lastGood[oldest.key] = nil
+        }
+    }
+
+    private func refreshStandby(_ place: String, _ observer: Coordinate, _ radius: Int,
+                                primaryAnswered: Bool) async {
+        if let standby, standby.place == place {
+            var spacing = allowance.standbySpacing(at: now())
+            if primaryAnswered, standby.aircraft.isEmpty { spacing = max(spacing, emptySkyRecheck) }
+            guard now().timeIntervalSince(standby.askedAt) >= spacing else { return }
+        }
+        let askedAt = now()
+        if let (_, aircraft) = await fetch(.adsbLol, observer, radius) {
+            standby = Standby(place: place, aircraft: aircraft, askedAt: askedAt)
+        }
     }
 
     private func fetch(_ source: FeedSource, _ observer: Coordinate,
                        _ radius: Int) async -> (String, [Aircraft])? {
-        guard var state = health[source.name], !state.isCircuitOpen else { return nil }
+        let asked = now()
+        guard asked >= health[source.name, default: SourceHealth()].openUntil else { return nil }
+        let isMetered = source.name == FeedSource.adsbLol.name
+        if isMetered, allowance.isBlocked(at: asked) { return nil }
 
         // Rate limits are per-source and global. Reserve the next slot and wait
         // for it rather than skipping, or a second viewport gets starved.
-        let now = Date()
-        let slot = max(nextSlot[source.name] ?? now, now)
-        let wait = slot.timeIntervalSince(now)
+        let slot = max(nextSlot[source.name] ?? asked, asked)
+        let wait = slot.timeIntervalSince(asked)
         guard wait <= maxQueueWait else { return nil }
         nextSlot[source.name] = slot.addingTimeInterval(source.minimumInterval)
         if wait > 0 { try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000)) }
 
-        guard let url = source.makeURL(observer, radius) else { return nil }
+        guard !Task.isCancelled, let url = source.makeURL(observer, radius) else { return nil }
         var request = URLRequest(url: url)
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
-        let started = Date()
+        let started = now()
         do {
             let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-                throw FeedError.badStatus((response as? HTTPURLResponse)?.statusCode ?? -1)
+            guard let http = response as? HTTPURLResponse else { throw FeedError.badStatus(-1) }
+            if isMetered {
+                allowance.observe(status: http.statusCode,
+                                  header: { http.value(forHTTPHeaderField: $0) }, now: now())
             }
+            guard http.statusCode == 200 else { throw FeedError.badStatus(http.statusCode) }
             // Under burst these services can return an HTML error page with a 200,
             // so a decode failure here is a normal, expected outcome.
             let decoded = try JSONDecoder().decode(FeedResponse.self, from: data)
-            state.successes += 1
-            state.consecutiveFailures = 0
-            state.lastLatency = Date().timeIntervalSince(started)
-            state.lastError = nil
-            health[source.name] = state
+            // `health` is read again here, not carried across the await: another request
+            // to the same source may have finished in the meantime.
+            health[source.name, default: SourceHealth()].succeeded(
+                after: now().timeIntervalSince(started))
             return (source.name, decoded.all)
         } catch {
-            state.failures += 1
-            state.consecutiveFailures += 1
-            state.lastError = error.localizedDescription
-            state.lastLatency = Date().timeIntervalSince(started)
-            if state.consecutiveFailures >= failuresBeforeOpen {
-                state.openUntil = Date().addingTimeInterval(breakerCooldown)
+            // Changing location cancels the poll in flight, which says nothing about the feed.
+            if Task.isCancelled { return nil }
+            health[source.name, default: SourceHealth()].failed(
+                error, after: now().timeIntervalSince(started))
+            // A 429 is the feed asking for room, and `allowance` already gives it that.
+            if case FeedError.badStatus(429) = error, isMetered { return nil }
+            health[source.name]?.consecutiveFailures += 1
+            if (health[source.name]?.consecutiveFailures ?? 0) >= failuresBeforeOpen {
+                health[source.name]?.openUntil = now().addingTimeInterval(breakerCooldown)
             }
-            health[source.name] = state
             return nil
         }
+    }
+}
+
+private extension SourceHealth {
+    mutating func succeeded(after latency: TimeInterval) {
+        successes += 1
+        consecutiveFailures = 0
+        lastLatency = latency
+        lastError = nil
+    }
+
+    mutating func failed(_ error: Error, after latency: TimeInterval) {
+        failures += 1
+        lastLatency = latency
+        lastError = error.localizedDescription
     }
 }
 

@@ -141,12 +141,10 @@ final class SkyModel: ObservableObject {
         /// can be tested without one, the same way `AlertRouting.prefersPopup` is.
         ///
         /// `isStale` matters as much as `error` here. When every source fails,
-        /// `FeedClient.snapshot(around:)` hands back `lastGoodSnapshot` — the
-        /// sky over wherever it last succeeded, which during setup is the
-        /// location already saved, not the one being asked about — and reports
-        /// it with `error == nil`. Trusting that would answer a question nobody
-        /// asked: a candidate with no receivers would show the saved location's
-        /// traffic as its own. Stale is only ever set on that fallback; an
+        /// `FeedClient.snapshot(around:)` hands back the last sky it saw there,
+        /// up to five minutes old, with `error == nil`. That is worth drawing but
+        /// is not an answer to "can this place be heard right now". Stale is only
+        /// ever set on that fallback; an
         /// ordinary fetch reports `isStale == false` even when degraded to a
         /// single source, so nothing that genuinely answered is thrown away.
         static func classify(_ snapshot: Snapshot) -> Coverage {
@@ -360,8 +358,8 @@ final class SkyModel: ObservableObject {
     /// answer yet.
     ///
     /// The poll loop re-asks this exact question every three seconds, so setup
-    /// opened on the saved coordinate has nothing to learn from a fourth request
-    /// that three volunteer services would have to serve. Nil rather than a guess
+    /// opened on the saved coordinate has nothing to learn from another request
+    /// that volunteer services would have to serve. Nil rather than a guess
     /// when no poll has landed: reporting "nothing can be heard here" because the
     /// app started four seconds ago would be the same lie this feature exists to
     /// prevent, just faster.
@@ -382,8 +380,13 @@ final class SkyModel: ObservableObject {
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
-                let snapshot = await self.client.snapshot(around: coordinate, radiusNauticalMiles: 60)
+                let snapshot = await self.client.snapshot(around: coordinate,
+                                                          radiusNauticalMiles: 60,
+                                                          background: true)
                 let sky = await self.weather.conditions(at: coordinate)
+                // Cancelled while waiting means the location changed, and this is
+                // the sky over the old one.
+                guard !Task.isCancelled else { return }
                 self.apply(SkyState(snapshot: snapshot), conditions: sky)
                 try? await Task.sleep(nanoseconds: 3_000_000_000)
             }
@@ -439,16 +442,22 @@ final class SkyModel: ObservableObject {
         self.conditions = conditions
         lastUpdate = state.capturedAt
 
-        considerAlerting()
+        // Old positions are fine to draw, marked as old, but "look south-east" has
+        // to be true at the moment it is said.
+        if !state.isStale { considerAlerting(state.nearest.filter(profile.canSee)) }
     }
 
-    private func considerAlerting() {
-        // Only visible aircraft can earn an interruption.
-        let candidates = nearest.filter(\.isVisible).compactMap { o -> (Sighting, Interest)? in
-            guard let interest = scorer.score(o.sighting) else { return nil }
-            return (o.sighting, interest)
+    /// `visible` is everything in range inside the viewing arc, not the eight rows the
+    /// panel lists: over a busy city a rare aircraft is seldom among the nearest eight
+    /// until it is already leaving.
+    private func considerAlerting(_ visible: [Sighting]) {
+        let candidates = visible.compactMap { s in
+            scorer.score(s).map { AlertCandidate(sighting: s, interest: $0) }
         }
-        guard let (sighting, interest) = candidates.max(by: { $0.1.score < $1.1.score }) else { return }
+        guard !candidates.isEmpty else {
+            lastSuppression = nil
+            return
+        }
 
         // A popup is worth showing only to someone who is here to look, who can
         // perceive it, and only when there is a menu bar icon to hang it under.
@@ -466,21 +475,15 @@ final class SkyModel: ObservableObject {
             assistiveTechInUse: UserPresence.assistiveTechInUse,
             menuBarAnchorAvailable: MenuBarAnchor.statusItemFrame() != nil)
 
-        let decision = wantsPopup
-            ? popupGovernor.evaluate(sighting, interest: interest,
-                                     policy: popupPolicy, conditions: conditions)
-            : governor.evaluate(sighting, interest: interest,
-                                policy: policy, conditions: conditions)
+        let (chosen, suppressedBecause) = wantsPopup
+            ? popupGovernor.choose(from: candidates, policy: popupPolicy, conditions: conditions)
+            : governor.choose(from: candidates, policy: policy, conditions: conditions)
 
-        guard decision.shouldAlert else {
-            // Surfacing *why* nothing fired is the difference between a tunable
-            // app and a silent one.
-            lastSuppression = decision.suppressedBecause.map {
-                "\(sighting.typeCode ?? sighting.label): \($0)"
-            }
-            return
-        }
-        lastSuppression = nil
+        // Surfacing *why* nothing fired is the difference between a tunable
+        // app and a silent one.
+        lastSuppression = suppressedBecause
+        guard let chosen else { return }
+        let (sighting, interest) = (chosen.sighting, chosen.interest)
 
         // Recorded against the channel that actually fired, so an evening spent
         // away from the desk does not quietly burn the popup budget.

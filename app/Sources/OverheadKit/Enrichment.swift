@@ -156,13 +156,18 @@ public actor EnrichmentClient {
     private let session: URLSession
     private let userAgent: String
 
-    // Aircraft type and route are effectively immutable, so cache forever —
-    // including misses, or an unknown callsign is re-requested on every tap.
-    private var aircraftCache: [String: AircraftInfo?] = [:]
-    private var routeCache: [String: RouteInfo?] = [:]
-    private var photoCache: [String: PhotoInfo?] = [:]
+    // Aircraft type and route are effectively immutable, so cache forever.
+    private var aircraftCache: [String: AircraftInfo] = [:]
+    private var routeCache: [String: RouteInfo] = [:]
+    private var photoCache: [String: PhotoInfo] = [:]
+    /// When a service last said it does not know something, so that an unknown callsign is
+    /// not re-requested on every tap. These expire: databases gain aircraft and photos.
+    /// Being unable to ask is never recorded here.
+    private var misses: [String: Date] = [:]
+    static let missLifetime: TimeInterval = 7 * 86_400
 
     private let cacheURL: URL?
+    private let now: @Sendable () -> Date
 
     /// Earliest moment the next request may go out, per host.
     ///
@@ -183,11 +188,18 @@ public actor EnrichmentClient {
 
     public init(userAgent: String = "SkyGlance/0.1 (+https://github.com/darshjoshi/skyglance-mac)",
                 cacheDirectory: URL? = nil) {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 6
-        config.waitsForConnectivity = false
-        self.session = URLSession(configuration: config)
+        self.init(userAgent: userAgent, cacheDirectory: cacheDirectory,
+                  configuration: .ephemeral, now: { Date() })
+    }
+
+    /// Lets the tests answer requests themselves and move the clock.
+    init(userAgent: String, cacheDirectory: URL?,
+         configuration: URLSessionConfiguration, now: @escaping @Sendable () -> Date) {
+        configuration.timeoutIntervalForRequest = 6
+        configuration.waitsForConnectivity = false
+        self.session = URLSession(configuration: configuration)
         self.userAgent = userAgent
+        self.now = now
 
         let directory = cacheDirectory ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
@@ -201,9 +213,12 @@ public actor EnrichmentClient {
         if let cacheURL = self.cacheURL,
            let data = try? Data(contentsOf: cacheURL),
            let decoded = try? JSONDecoder().decode(CacheFile.self, from: data) {
-            aircraftCache = decoded.aircraft
-            routeCache = decoded.routes
-            photoCache = decoded.photos
+            // Older versions stored a null for anything they could not fetch, including
+            // during an outage, so those entries are dropped and asked for again.
+            aircraftCache = decoded.aircraft.compactMapValues { $0 }
+            routeCache = decoded.routes.compactMapValues { $0 }
+            photoCache = decoded.photos.compactMapValues { $0 }
+            misses = decoded.misses ?? [:]
         }
     }
 
@@ -259,6 +274,8 @@ public actor EnrichmentClient {
     public func route(callsign: String?) async -> RouteInfo? {
         guard let callsign, Self.isValidCallsign(callsign) else { return nil }
         if let cached = routeCache[callsign] { return cached }
+        let missKey = "route:\(callsign)"
+        if isKnownMiss(missKey) { return nil }
 
         let providers: [() async throws -> RouteInfo?] = [
             { [self] in
@@ -282,14 +299,16 @@ public actor EnrichmentClient {
                                  destination: AirportRef(icao: String(parts[1]), iata: nil))
             },
         ]
-        let result = await firstOf(providers)
-        routeCache[callsign] = result
+        let result = await firstOf(providers, missKey: missKey)
+        if let result { routeCache[callsign] = result }
         return result
     }
 
     public func aircraft(hex: String) async -> AircraftInfo? {
         guard Self.isValidHex(hex) else { return nil }
         if let cached = aircraftCache[hex] { return cached }
+        let missKey = "aircraft:\(hex)"
+        if isKnownMiss(missKey) { return nil }
         let providers: [() async throws -> AircraftInfo?] = [
             { [self] in
                 let d: ADSBDBAircraftResponse = try await get(
@@ -307,14 +326,16 @@ public actor EnrichmentClient {
                                     country: nil)
             },
         ]
-        let result = await firstOf(providers)
-        aircraftCache[hex] = result
+        let result = await firstOf(providers, missKey: missKey)
+        if let result { aircraftCache[hex] = result }
         return result
     }
 
     public func photo(registration: String?) async -> PhotoInfo? {
         guard let registration, Self.isValidRegistration(registration) else { return nil }
         if let cached = photoCache[registration] { return cached }
+        let missKey = "photo:\(registration)"
+        if isKnownMiss(missKey) { return nil }
         let providers: [() async throws -> PhotoInfo?] = [
             { [self] in
                 let d: PlanespottersResponse = try await get(
@@ -332,8 +353,8 @@ public actor EnrichmentClient {
                                  photographer: p.photographer ?? "unknown")
             },
         ]
-        let result = await firstOf(providers)
-        photoCache[registration] = result
+        let result = await firstOf(providers, missKey: missKey)
+        if let result { photoCache[registration] = result }
         return result
     }
 
@@ -368,13 +389,27 @@ public actor EnrichmentClient {
         return try JSONDecoder().decode(T.self, from: data)
     }
 
-    /// First provider that yields a value wins; failures fall through silently.
-    /// `try?` already flattens the optional a provider returns, so one unwrap
-    /// covers both "threw" and "returned nil".
-    private func firstOf<T>(_ providers: [() async throws -> T?]) async -> T? {
+    private func isKnownMiss(_ key: String) -> Bool {
+        guard let since = misses[key] else { return false }
+        return now().timeIntervalSince(since) < Self.missLifetime
+    }
+
+    /// First provider that yields a value wins.
+    ///
+    /// Nothing found is remembered only when every provider actually answered. One that
+    /// timed out or was rate-limited might have known, so the next lookup asks again.
+    private func firstOf<T>(_ providers: [() async throws -> T?], missKey: String) async -> T? {
+        var everyoneAnswered = true
         for provider in providers {
-            if let value = try? await provider() { return value }
+            do {
+                if let value = try await provider() { return value }
+            } catch EnrichmentError.badStatus(404) {
+                continue  // how adsbdb and hexdb say "unknown"
+            } catch {
+                everyoneAnswered = false
+            }
         }
+        if everyoneAnswered { misses[missKey] = now() }
         return nil
     }
 
@@ -384,11 +419,14 @@ public actor EnrichmentClient {
         var aircraft: [String: AircraftInfo?]
         var routes: [String: RouteInfo?]
         var photos: [String: PhotoInfo?]
+        /// Absent from files written before misses had dates.
+        var misses: [String: Date]?
     }
 
     private func saveCache() {
         guard let cacheURL else { return }
-        let file = CacheFile(aircraft: aircraftCache, routes: routeCache, photos: photoCache)
+        let file = CacheFile(aircraft: aircraftCache, routes: routeCache, photos: photoCache,
+                             misses: misses)
         guard let data = try? JSONEncoder().encode(file) else { return }
         try? data.write(to: cacheURL, options: .atomic)
     }

@@ -10,7 +10,7 @@ in about ten seconds. Running both at once simply doubles your load on the upstr
 
 ## `server.mjs` — the backend
 
-Zero dependencies, Node 18+. Merges three ADS-B feeds, applies per-source rate limiting and circuit
+Zero dependencies, Node 18+. Merges three free ADS-B feeds (adsb.lol, adsb.fi, OpenSky), applies per-source rate limiting and circuit
 breakers, enriches aircraft with routes and photographs, and serves both JSON and SSE.
 
 ```bash

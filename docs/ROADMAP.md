@@ -102,7 +102,7 @@ of a live data product is not fetching the data, it is making "broken" look diff
 13. Headline and rows reflowed mid-glance, resizing the panel every few seconds. Both pinned to one line.
 14. **A rare aircraft was silently lost to the weather gate** — the footer read `held: B744: dark`.
     Only emergencies bypassed weather, so a 747-400 overhead at night was suppressed. Rare and
-    military now always alert; the *wording* changes instead ("passed overhead · too dark to see").
+    military now always alert; the *wording* changes instead ("passing nearby · too dark to see").
 15. **The dome projected onto a part of the sky that is always empty.** Elevation mapped linearly to
     radius, so the 0–10° band — where *42 of 42* measured aircraft sat — got the outer 11% of the
     radius, 21% of the disc area. Every aircraft piled onto the rim and 79% of the pixels were

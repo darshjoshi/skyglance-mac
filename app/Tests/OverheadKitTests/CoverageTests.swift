@@ -32,10 +32,10 @@ final class CoverageTests: XCTestCase {
             .unreachable)
     }
 
-    /// The bug this was written for. When every source fails, FeedClient hands
-    /// back the last good snapshot — the saved location's sky — with no error on
-    /// it. Reported as `.live` it would tell someone in an uncovered place that
-    /// their sky is busy, using aircraft from a city they are not in.
+    /// When every source fails, FeedClient hands back the last good snapshot with
+    /// no error on it. Reported as `.live` it would claim receivers are working
+    /// there now. (It once also came from the saved location rather than the one
+    /// being asked about; `FeedClientTests` covers that.)
     func testStaleFallbackIsUnreachableEvenThoughItCarriesAircraftAndNoError() {
         let staleFromSomewhereElse = snapshot(sightings: 85, isStale: true, error: nil)
         XCTAssertEqual(SkyModel.Coverage.classify(staleFromSomewhereElse), .unreachable)

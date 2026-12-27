@@ -81,7 +81,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
          coordinates by hand is always offered as an alternative. -->
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>SkyGlance uses your location once, to work out which aircraft are overhead. Your exact position stays on this Mac; only a position rounded to about a kilometre is sent to the flight feeds.</string>
-    <key>NSHumanReadableCopyright</key><string>Free ADS-B data from adsb.lol (ODbL), airplanes.live and adsb.fi</string>
+    <key>NSHumanReadableCopyright</key><string>Free ADS-B data from adsb.fi and adsb.lol (ODbL)</string>
 </dict>
 </plist>
 PLIST

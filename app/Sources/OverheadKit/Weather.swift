@@ -20,6 +20,11 @@ public struct SkyConditions: Sendable {
 
 public actor WeatherClient {
     private var cached: SkyConditions?
+    /// Where `cached` describes. Moving house must not keep the old town's weather.
+    private var cachedFor: Coordinate?
+    private var lastAttempt: Date = .distantPast
+    /// A failed lookup is retried after this, not on the next three-second poll.
+    private let retryInterval: TimeInterval = 60
     /// Cloud cover does not change in seconds, and the poll loop runs every 3.
     private let maximumAge: TimeInterval = 10 * 60
     private let session: URLSession
@@ -31,11 +36,18 @@ public actor WeatherClient {
     }
 
     public func conditions(at coordinate: Coordinate) async -> SkyConditions? {
-        if let cached, Date().timeIntervalSince(cached.fetchedAt) < maximumAge { return cached }
-
         // Cloud cover does not vary meaningfully over a kilometre, so the
         // coarsened coordinate costs nothing here either.
         let query = coordinate.coarsenedForQuery
+        if cachedFor != query {
+            cached = nil
+            cachedFor = query
+            lastAttempt = .distantPast
+        }
+        if let cached, Date().timeIntervalSince(cached.fetchedAt) < maximumAge { return cached }
+        guard Date().timeIntervalSince(lastAttempt) >= retryInterval else { return cached }
+        lastAttempt = Date()
+
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         components.queryItems = [
             .init(name: "latitude", value: String(query.latitude)),
@@ -52,7 +64,7 @@ public actor WeatherClient {
                 visibilityMetres: decoded.current.visibility,
                 isDaylight: decoded.current.is_day == 1,
                 fetchedAt: Date())
-            cached = conditions
+            if cachedFor == query { cached = conditions }
             return conditions
         } catch {
             // Never let a weather failure suppress aircraft alerts — returning the
