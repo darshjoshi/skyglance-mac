@@ -263,6 +263,7 @@ struct SkyWindowView: View {
         let now: String
         if let hidden = model.conditions?.obstruction(of: s) { now = hidden.prefix(1).uppercased() + hidden.dropFirst() }
         else if !subject.isVisible { now = "Behind you" }
+        else if !s.isLargeEnoughToSee { now = "Too far to pick out" }
         else if s.isOverhead { now = "Overhead" }
         else if s.isComingOver { now = "Coming over" }
         else { now = "In view" }
@@ -366,6 +367,11 @@ extension SkyModel {
         }
         if !subject.isVisible {
             return ("Behind you, to the \(LookWords.compass(s.bearingDegrees))", sub)
+        }
+        // A plane picked on the dome or the map can be far past what an eye can
+        // find. "Look east" would send someone to the window for nothing.
+        if !s.isLargeEnoughToSee {
+            return ("Too far to pick out, to the \(LookWords.compass(s.bearingDegrees))", sub)
         }
         return (LookWords.headline(bearingDegrees: s.bearingDegrees, elevationDegrees: s.elevationDegrees), sub)
     }

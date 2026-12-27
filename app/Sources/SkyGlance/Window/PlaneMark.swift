@@ -99,8 +99,14 @@ extension Sighting {
     /// `description` can be "BOMBARDIER BD-100 Challenger 350", which overflows
     /// any title it is put in. A leading all-capitals maker's name is dropped.
     var shortName: String {
+        // A known code has a plain name. The feed's own can be a list of every
+        // variant, "PA-28-140/150/160/180", which nobody says.
+        if let known = typeCode.flatMap({ LookWords.typeName(code: $0) }) { return known }
         guard let description, !description.isEmpty else {
-            return typeCode.map { LookWords.typeName(code: $0) ?? $0 } ?? label
+            // A hex that starts with "~" is a made-up address for a plane that
+            // sends none of its own. It is not a name.
+            if let typeCode { return typeCode }
+            return callsign ?? registration ?? "Unidentified aircraft"
         }
         return LookWords.typeName(description)
     }

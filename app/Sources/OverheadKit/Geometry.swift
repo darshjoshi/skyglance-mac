@@ -100,7 +100,18 @@ public struct Sighting: Identifiable, Sendable {
 
     /// ADS-B emitter category A3/A4/A5 — airliner-sized or bigger.
     public var isLarge: Bool { ["A3", "A4", "A5"].contains(category ?? "") }
-    public var isRotorcraft: Bool { category == "A7" }
+    /// By the feed's category, or by type where the aircraft sends no category:
+    /// a Bell 407 without one was drawn as an airliner.
+    public var isRotorcraft: Bool {
+        category == "A7" || typeCode.map { Self.rotorcraftTypes.contains($0.uppercased()) } ?? false
+    }
+    static let rotorcraftTypes: Set<String> = [
+        "A109", "A119", "A139", "A169", "A189", "AS32", "AS3B", "AS50", "AS55", "AS65",
+        "B06", "B06T", "B105", "B212", "B222", "B230", "B407", "B412", "B427", "B429", "B430", "B47G",
+        "B505", "BK17", "EC20", "EC25", "EC30", "EC35", "EC45", "EC55", "EC75", "EN28", "EN48",
+        "G2CA", "H47", "H500", "H53", "H60", "H64", "MD52", "MD60", "R22", "R44", "R66",
+        "S61", "S70", "S76", "S92", "UH1", "UH1Y", "V22",
+    ]
 
     public var label: String { callsign ?? registration ?? id.uppercased() }
     public var lookDirection: String { Geometry.compassPoint(bearingDegrees) }

@@ -22,6 +22,18 @@ final class GeometryTests: XCTestCase {
         return Sighting(aircraft: aircraft, observer: observer, sources: ["test"])!
     }
 
+    func testAHelicopterIsKnownByItsTypeWhenItSendsNoCategory() throws {
+        func plane(_ extra: String) throws -> Sighting {
+            let json = "{\"hex\":\"abc123\",\"lat\":51.01,\"lon\":0,\"alt_baro\":900\(extra)}"
+            let aircraft = try JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))
+            return try XCTUnwrap(Sighting(aircraft: aircraft, observer: observer, sources: ["test"]))
+        }
+        XCTAssertTrue(try plane(",\"t\":\"B407\"").isRotorcraft)
+        XCTAssertTrue(try plane(",\"category\":\"A7\"").isRotorcraft)
+        XCTAssertFalse(try plane(",\"t\":\"B738\"").isRotorcraft)
+        XCTAssertFalse(try plane("").isRotorcraft)
+    }
+
     func testElevationAt45Degrees() {
         // 1 km out, 1 km up (3280.84 ft)
         let s = sighting(northKm: 1, altitudeFeet: 3280.84)

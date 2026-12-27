@@ -234,6 +234,7 @@ struct SkyGlanceApp: App {
     @StateObject private var model = SkyModel()
     @StateObject private var route = OnboardingRoute()
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some Scene {
         // .window style gives a real SwiftUI panel instead of an NSMenu, which is
@@ -274,7 +275,15 @@ struct SkyGlanceApp: App {
         Window("Welcome to SkyGlance", id: SkyGlanceApp.onboardingWindowID) {
             OnboardingView(model: model, startAt: route.visit == 0 ? Self.onboardingStart : route.start,
                            isEditing: route.isEditing) {
-                NSApp.keyWindow?.close()
+                // By name, not "the key window": a click on a window that is not
+                // key yet would close nothing, or the wrong window.
+                dismissWindow(id: Self.onboardingWindowID)
+                // And directly, because the scene's own dismissal left it open when
+                // the click came to a window that was not the key one.
+                for window in NSApp.windows
+                where window.identifier?.rawValue.hasPrefix(Self.onboardingWindowID) == true {
+                    window.close()
+                }
                 if !route.isEditing { openWindow(id: Self.skyWindowID) }
             }
             .id(route.visit)
@@ -313,6 +322,13 @@ struct SkyGlanceApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+        .commands {
+            // Settings where every Mac app keeps them: the app menu, Command-comma.
+            CommandGroup(replacing: .appSettings) {
+                Button("Settings…") { openWindow(id: Self.settingsWindowID) }
+                    .keyboardShortcut(",", modifiers: .command)
+            }
+        }
 
         Window("Logbook", id: SkyGlanceApp.logbookWindowID) {
             LogbookView(model: model)

@@ -64,6 +64,7 @@ struct SkyMapView: NSViewRepresentable {
     private var wedgeProfile: ViewingProfile?
     private var buildings: BuildingPoints?
     private var marks: [String: PlaneAnnotation] = [:]
+    private var shownSelection: String?
 
     func show(observer: Coordinate, on map: MKMapView) {
         guard observer != self.observer else { return }
@@ -147,6 +148,15 @@ struct SkyMapView: NSViewRepresentable {
         for (id, mark) in gone {
             map.removeAnnotation(mark)
             marks[id] = nil
+        }
+        // A plane picked on the dome can be far outside the opening view of the
+        // map. Once per pick, widen the map to hold it and the spot together.
+        if selectedID != shownSelection {
+            shownSelection = selectedID
+            if let id = selectedID, let mark = marks[id], let spot,
+               !map.visibleMapRect.contains(MKMapPoint(mark.coordinate)) {
+                map.showAnnotations([spot, mark], animated: true)
+            }
         }
     }
 
