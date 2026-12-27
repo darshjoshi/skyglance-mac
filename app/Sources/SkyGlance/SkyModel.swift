@@ -297,6 +297,13 @@ final class SkyModel: ObservableObject {
 
     var isConfigured: Bool { observer != nil }
 
+    /// Where the user probably meant, when an empty sky is best explained by a
+    /// missing minus sign. Only once a poll has really come back with nothing.
+    var likelyIntendedObserver: Coordinate? {
+        guard lastUpdate != nil, totalCount == 0, error == nil, let observer else { return nil }
+        return LocationInput.likelyIntended(observer)
+    }
+
     /// Poll somewhere without saving it, for `--render --at`. Kept separate from
     /// the `observer` setter so a screenshot can never overwrite a real setting.
     func previewOnly(at coordinate: Coordinate) {

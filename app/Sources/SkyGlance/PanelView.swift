@@ -172,13 +172,33 @@ struct PanelView: View {
                 section(s.title, s.rows, style: s.style)
             }
             if visibleSections.isEmpty {
-                Text("No aircraft in range")
-                    .font(.caption).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 14)
+                if let intended = model.likelyIntendedObserver {
+                    wrongSide(intended)
+                } else {
+                    Text("No aircraft in range")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .center)
+                        .padding(.vertical, 14)
+                }
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// A wrong sign and a quiet sky look the same, and only one is the user's to fix.
+    private func wrongSide(_ intended: Coordinate) -> some View {
+        VStack(spacing: 8) {
+            Label("Your location may be wrong", systemImage: "exclamationmark.triangle.fill")
+                .font(.callout).foregroundStyle(.orange)
+            Text("It is on the other side of the world from your Mac's time zone. "
+                 + "The longitude may have the wrong sign.")
+                .font(.caption).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Use \(LocationInput.format(intended))") { model.observer = intended }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 24).padding(.vertical, 14)
     }
 
     private struct Section {
