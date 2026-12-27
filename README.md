@@ -224,6 +224,10 @@ sent to the feeds:   51.47,    -0.45
 Requests carry a 60 nm (111 km) radius, so a sub-kilometre shift in the centre changes which
 aircraft come back by well under 1% — the coarsening costs you nothing you can see.
 
+**A place name is looked up by Apple.** If you type a town or an address during setup instead of
+coordinates, that text goes to Apple Maps search to be turned into a position, the same as typing it
+into Maps. Typing coordinates, or using *Use My Location*, sends Apple nothing from SkyGlance.
+
 **The skyline costs one more disclosure, once.** To draw the buildings around you, the app
 downloads the map tiles that cover about 4 km around the same rounded position. No coordinate is
 sent, but which tiles were asked for tells the host, Amazon S3, your area to within a few

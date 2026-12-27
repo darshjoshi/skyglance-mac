@@ -500,6 +500,12 @@ final class SkyModel: ObservableObject {
             .first?.appendingPathComponent("SkyGlance/surroundings"))
     private var surroundingsTask: Task<Void, Never>?
 
+    /// The buildings around somewhere that is not the saved spot yet: setup shows
+    /// them while the spot is still being chosen. Nil if they cannot be had.
+    func buildings(near coordinate: Coordinate) async -> Surroundings? {
+        try? await surroundingsClient.surroundings(near: coordinate)
+    }
+
     /// The spot the buildings were last asked for. Polling restarts for many
     /// reasons, and none of them is a reason to start this fetch again.
     private var surroundingsSpot: Coordinate?

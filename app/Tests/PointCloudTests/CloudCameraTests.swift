@@ -53,6 +53,20 @@ final class CloudCameraTests: XCTestCase {
         XCTAssertEqual(shape, CloudShapes.horizon(count: 9_000))
     }
 
+    func testATownKeepsItsPlanAndFillsAnyCount() {
+        // Three buildings: one east, one north and tall, one at the centre.
+        let scattered: [Float] = [1_000, 0, 10, 0, 2_000, 100, 0, 0, 5]
+        let town = CloudShapes.town(count: 300, scattered: scattered, radius: 1)
+        XCTAssertEqual(town.count, 300)
+        // East is to the right, north is away, and nothing lies outside the radius.
+        XCTAssertEqual(town.points[0].x, 0.5, accuracy: 1e-5)
+        XCTAssertEqual(town.points[1].z, 1, accuracy: 1e-5)
+        XCTAssertTrue(town.points.allSatisfy { ($0.x * $0.x + $0.z * $0.z).squareRoot() <= 1 + 1e-5 })
+        XCTAssertGreaterThan(town.points[1].y, town.points[0].y)
+        XCTAssertEqual(CloudShapes.town(count: 50, scattered: []).count, 0)
+        XCTAssertEqual(CloudShapes.mac(count: 900).count, 900)
+    }
+
     func testASkylineStandsOnTheBottomEdgeAndFollowsItsOutline() {
         // Flat on the left half, a tower on the right half.
         let shape = CloudShapes.skyline(count: 4_000, heights: [0.1, 0.1, 0.6, 0.6], halfWidth: 2)

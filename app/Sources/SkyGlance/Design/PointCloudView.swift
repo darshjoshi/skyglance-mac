@@ -97,6 +97,9 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
     private var travelStarted: CFTimeInterval = 0
     private var lastFrame: CFTimeInterval = 0
     private var yaw: Float = 0
+    /// How far round the cloud had turned when it last set off for a new shape.
+    /// A shape that does not spin is shown square on, so the turn is unwound on the way.
+    private var yawAtDeparture: Float = 0
     private var observers: [NSObjectProtocol] = []
 
     /// Counts frames drawn, so a test run can report that a still cloud draws none.
@@ -156,6 +159,8 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
             travelStarted = 0
         }
         to = destination
+        // The short way round to square on.
+        yawAtDeparture = atan2(sin(yaw), cos(yaw))
         current = shape
         wake()
         redraw()
@@ -222,6 +227,10 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
         // window is covered. Either way it shows where the points are going, so a
         // shape that arrives while the window is hidden is there when it is seen.
         var t = view.isPaused ? 1 : blend(at: now), alpha: Float = 1
+        if !isSpinning, yawAtDeparture != 0 || yaw != 0 {
+            yaw = yawAtDeparture * (1 - t)
+            if t >= 1 { yawAtDeparture = 0 }
+        }
         if reduceMotion, travelStarted > 0 {
             // No travel: the old shape fades out, the new one fades in.
             alpha = abs(2 * t - 1)

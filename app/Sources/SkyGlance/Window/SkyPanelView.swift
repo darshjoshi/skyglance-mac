@@ -40,7 +40,7 @@ struct SkyPanelView: View {
                 .foregroundStyle(theme.mute)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 14) {
-                Button("Set your spot") { openWindow(id: SkyGlanceApp.setupWindowID) }
+                Button("Set your spot") { openWindow(id: SkyGlanceApp.onboardingWindowID) }
                     .buttonStyle(SkyButtonStyle(theme: theme))
                 Button("Quit SkyGlance") { NSApplication.shared.terminate(nil) }
                     .buttonStyle(.plain).foregroundStyle(theme.mute)

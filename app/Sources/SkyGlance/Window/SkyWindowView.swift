@@ -455,6 +455,8 @@ enum WindowShot {
             window.makeKeyAndOrderFront(nil)
             panelWindow = window
             take(titled: "SkyGlance Panel")
+        } else if CommandLine.arguments.contains("--onboarding") {
+            take(titled: "Welcome to SkyGlance")
         }
     }
 
@@ -465,7 +467,8 @@ enum WindowShot {
     }
 
     @MainActor static func takeIfAsked() {
-        guard !CommandLine.arguments.contains("--window-panel") else { return }
+        guard !CommandLine.arguments.contains("--window-panel"),
+              !CommandLine.arguments.contains("--onboarding") else { return }
         take(titled: "SkyGlance")
     }
 

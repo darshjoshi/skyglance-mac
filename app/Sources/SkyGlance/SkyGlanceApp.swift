@@ -254,6 +254,9 @@ struct SkyGlanceApp: App {
                     WindowShot.prepare(model)
                     if CommandLine.arguments.contains("--gallery") {
                         // The gallery is the only window this run is for.
+                    } else if CommandLine.arguments.contains("--onboarding") {
+                        openWindow(id: Self.onboardingWindowID)
+                        NSApp.activate(ignoringOtherApps: true)
                     } else if !Self.setupSeed.isEmpty {
                         openWindow(id: Self.setupWindowID)
                     } else if !model.isConfigured || Self.opensWindowAtLaunch {
@@ -282,6 +285,24 @@ struct SkyGlanceApp: App {
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
+        // First run. Its own window, because it fills the whole of it, title bar and all.
+        Window("Welcome to SkyGlance", id: SkyGlanceApp.onboardingWindowID) {
+            OnboardingView(model: model, startAt: Self.onboardingStart) {
+                NSApp.keyWindow?.close()
+                openWindow(id: Self.skyWindowID)
+            }
+            .ignoresSafeArea()
+            // The page runs under the title bar, so the window is the page's
+            // height and not that plus a title bar.
+            .frame(width: OnboardingView.size.width,
+                   height: OnboardingView.size.height - Self.titleBarHeight)
+            .background(Color(hex: 0x070D1F).ignoresSafeArea())
+            .onAppear { NSApp.activate(ignoringOtherApps: true) }
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+        .defaultPosition(.center)
+
         // The main window: the sky from your spot, and one aircraft in detail.
         Window("SkyGlance", id: SkyGlanceApp.skyWindowID) {
             SkyWindowView(model: model, mode: WindowShot.mode)
@@ -299,7 +320,7 @@ struct SkyGlanceApp: App {
 
     @MainActor
     private func showWindow() {
-        openWindow(id: model.isConfigured ? Self.skyWindowID : Self.setupWindowID)
+        openWindow(id: model.isConfigured ? Self.skyWindowID : Self.onboardingWindowID)
         // The app is .accessory, so the window opens behind everything else without this.
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -313,6 +334,17 @@ struct SkyGlanceApp: App {
 
     static let skyWindowID = "sky"
     static let setupWindowID = "setup"
+    static let onboardingWindowID = "onboarding"
+    static let titleBarHeight = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled]).height
+
+    /// `SkyGlance --onboarding [step]` opens the first-run screens whether or not
+    /// the app is set up, at a step from 0 to 4, to look at them.
+    static var onboardingStart: OnboardingView.Step {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--onboarding"), i + 1 < args.count,
+              let step = Int(args[i + 1]).flatMap(OnboardingView.Step.init(rawValue:)) else { return .welcome }
+        return step
+    }
     static let logbookWindowID = "logbook"
 
     /// `SkyGlance --setup-at "lat,lon"` opens setup on a chosen coordinate

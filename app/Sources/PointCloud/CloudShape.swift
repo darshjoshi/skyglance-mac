@@ -160,6 +160,69 @@ public enum CloudShapes {
         return CloudShape(name: name, points: points)
     }
 
+    /// A Mac's display seen head on: the edge of the screen, the menu bar across
+    /// its top, and a stand. A card can be drawn dropping from the menu bar.
+    ///
+    /// - Parameters:
+    ///   - halfWidth: half the width of the screen, in the cloud's own units.
+    ///   - top, bottom: where the screen's top and bottom edges sit.
+    public static func mac(count: Int, halfWidth: Float = 1.34, top: Float = 1.07, bottom: Float = -0.64,
+                           seed: UInt64 = 8) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        let height = top - bottom, bar: Float = 0.13
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let part = g.next()
+            if part < 0.42 {                                         // the edge of the screen
+                let along = g.next() * (4 * halfWidth + 2 * height)
+                let x: Float, y: Float
+                if along < 2 * halfWidth { x = along - halfWidth; y = top }
+                else if along < 4 * halfWidth { x = along - 3 * halfWidth; y = bottom }
+                else if along < 4 * halfWidth + height { x = -halfWidth; y = bottom + along - 4 * halfWidth }
+                else { x = halfWidth; y = bottom + along - 4 * halfWidth - height }
+                return SIMD4(x, y, 0, CloudTone.bright.rawValue)
+            } else if part < 0.56 {                                  // the menu bar
+                return SIMD4(g.next(-halfWidth, halfWidth), top - bar, 0, CloudTone.base.rawValue)
+            } else if part < 0.80 {                                  // a faint wash across the screen
+                return SIMD4(g.next(-halfWidth, halfWidth), g.next(bottom, top - bar), g.next(-0.02, 0.02),
+                             CloudTone.base.rawValue)
+            } else if part < 0.90 {                                  // the neck
+                return SIMD4(g.next(-0.16, 0.16), g.next(bottom - 0.24, bottom), 0, CloudTone.base.rawValue)
+            } else {                                                 // the foot
+                return SIMD4(g.next(-0.5, 0.5), bottom - 0.24 - g.next() * 0.03, g.next(-0.1, 0.1),
+                             CloudTone.bright.rawValue)
+            }
+        }
+        return CloudShape(name: "mac", points: points)
+    }
+
+    /// A town seen from above and to the south: one point for each of the points
+    /// scattered on its buildings. North is away from the camera, east to the right.
+    ///
+    /// - Parameters:
+    ///   - scattered: metres east, metres north and metres up, repeated.
+    ///   - count: how many points the shape has. The scattered points are
+    ///     repeated or thinned to fit, so it can travel to and from other shapes.
+    public static func town(count: Int, scattered: [Float], radius: Float = 1.45, seed: UInt64 = 9) -> CloudShape {
+        let have = scattered.count / 3
+        guard have > 0, count > 0 else { return CloudShape(name: "town", points: []) }
+        var reach: Float = 1
+        for i in 0..<have {
+            reach = max(reach, (scattered[i * 3] * scattered[i * 3] + scattered[i * 3 + 1] * scattered[i * 3 + 1]).squareRoot())
+        }
+        var g = SeededGenerator(seed: seed)
+        let scale = radius / reach
+        let points = (0..<count).map { n -> SIMD4<Float> in
+            let i = (n < have ? n : Int(g.next() * Float(have))) % have
+            let up = scattered[i * 3 + 2]
+            // Heights are drawn three times too tall, or a town is a flat smear.
+            // A repeated point sits lower on the same wall, which fills the towers in.
+            let y = up * scale * 3 * (n < have ? 1 : g.next())
+            let tone: CloudTone = up > 90 ? .warm : (up > 35 ? .bright : .base)
+            return SIMD4(scattered[i * 3] * scale, y - 0.45, scattered[i * 3 + 1] * scale, tone.rawValue)
+        }
+        return CloudShape(name: "town", points: points)
+    }
+
     /// A light helicopter, nose towards +z: a cabin, a tail boom with its fin and
     /// tail rotor, skids, and a rotor disc of four blades.
     public static func helicopter(count: Int, seed: UInt64 = 6) -> CloudShape {
