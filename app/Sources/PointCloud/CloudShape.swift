@@ -95,9 +95,49 @@ public enum CloudShapes {
                 elevation = asin(g.next())
             }
             let r = cos(elevation)
-            return SIMD4(r * sin(bearing), sin(elevation) - 0.35, r * cos(bearing), tone.rawValue)
+            return SIMD4(r * sin(bearing), sin(elevation) - domeDrop, r * cos(bearing), tone.rawValue)
         }
         return CloudShape(name: "dome", points: points)
+    }
+
+    /// How far the dome sits below the middle of its view, so its top is not cut off.
+    public static let domeDrop: Float = 0.35
+
+    /// A low line of land along the bottom of a wide view, with the sky above it
+    /// left empty for aircraft.
+    ///
+    /// The outline is made up: gentle ground with a few taller blocks. It stands in
+    /// wherever the real skyline of a spot is not known.
+    ///
+    /// - Parameter halfWidth: how far the land reaches either side of the middle,
+    ///   in the cloud's own units. 3.4 fills a view five times as wide as it is tall.
+    public static func horizon(count: Int, halfWidth: Float = 3.4, seed: UInt64 = 4) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        let base: Float = -1.3
+        // Heights of the outline at evenly spaced posts; points fill beneath it.
+        let posts = 180
+        var heights = [Float](repeating: 0, count: posts + 1)
+        var block: Float = 0, remaining = 0
+        for i in 0...posts {
+            let x = Float(i) / Float(posts)
+            let rolling = 0.035 + 0.02 * sin(x * 9) + 0.012 * sin(x * 31 + 1)
+            if remaining == 0 {
+                block = g.next() < 0.3 ? g.next(0.03, 0.15) : 0
+                remaining = 1 + Int(g.next() * 4)
+            }
+            remaining -= 1
+            heights[i] = rolling + block
+        }
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let x = g.next()
+            let top = heights[Int(x * Float(posts))]
+            let onEdge = g.next() < 0.35
+            let y = onEdge ? top : top * g.next()
+            let lit = !onEdge && top > 0.07 && g.next() < 0.12
+            let tone: CloudTone = onEdge ? .bright : (lit ? .warm : .base)
+            return SIMD4((x * 2 - 1) * halfWidth, base + y, g.next(-0.05, 0.05), tone.rawValue)
+        }
+        return CloudShape(name: "horizon", points: points)
     }
 
     /// A twin-engined airliner, nose towards +z, wings along x.

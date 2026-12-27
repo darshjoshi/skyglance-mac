@@ -1,0 +1,55 @@
+import XCTest
+@testable import PointCloud
+
+final class CloudCameraTests: XCTestCase {
+    func testTheMiddleOfAShapeIsTheMiddleOfTheView() {
+        let p = CloudCamera.project(SIMD3(0, 0, 0), yaw: 1.2, pitch: 0.4, aspect: 2)
+        XCTAssertEqual(p.x, 0, accuracy: 1e-6)
+        XCTAssertEqual(p.y, 0, accuracy: 1e-6)
+        XCTAssertEqual(p.depth, CloudCamera.distance, accuracy: 1e-6)
+    }
+
+    /// Looking down on a shape, its far side rises up the view and its near side drops.
+    func testLookingDownLiftsTheFarSide() {
+        let far = CloudCamera.project(SIMD3(0, 0, 1), yaw: 0, pitch: 0.5, aspect: 1)
+        let near = CloudCamera.project(SIMD3(0, 0, -1), yaw: 0, pitch: 0.5, aspect: 1)
+        XCTAssertGreaterThan(far.y, 0)
+        XCTAssertLessThan(near.y, 0)
+        XCTAssertGreaterThan(far.depth, near.depth)
+    }
+
+    func testAWiderViewSqueezesAcrossOnly() {
+        let square = CloudCamera.project(SIMD3(1, 0.5, 0), yaw: 0, pitch: 0, aspect: 1)
+        let wide = CloudCamera.project(SIMD3(1, 0.5, 0), yaw: 0, pitch: 0, aspect: 2)
+        XCTAssertEqual(wide.x, square.x / 2, accuracy: 1e-6)
+        XCTAssertEqual(wide.y, square.y, accuracy: 1e-6)
+    }
+
+    /// An aircraft drawn over the dome has to sit on the dome's own points.
+    func testDomePointsLieOnTheDomeShape() {
+        let east = CloudCamera.domePoint(bearingDegrees: 90, elevationDegrees: 0)
+        XCTAssertEqual(east.x, 1, accuracy: 1e-5)
+        XCTAssertEqual(east.z, 0, accuracy: 1e-5)
+        let north = CloudCamera.domePoint(bearingDegrees: 0, elevationDegrees: 0)
+        XCTAssertEqual(north.z, 1, accuracy: 1e-5)
+        let top = CloudCamera.domePoint(bearingDegrees: 200, elevationDegrees: 90)
+        XCTAssertEqual(top.x, 0, accuracy: 1e-5)
+        XCTAssertEqual(top.y, 1 - CloudShapes.domeDrop, accuracy: 1e-5)
+
+        let horizon = CloudShapes.dome(count: 4_000).points.filter { $0.w == CloudTone.bright.rawValue }
+        XCTAssertFalse(horizon.isEmpty)
+        for p in horizon {
+            XCTAssertEqual(p.y, -CloudShapes.domeDrop, accuracy: 1e-5)
+            XCTAssertEqual((p.x * p.x + p.z * p.z).squareRoot(), 1, accuracy: 1e-4)
+        }
+    }
+
+    func testTheHorizonStaysAlongTheBottom() {
+        let shape = CloudShapes.horizon(count: 9_000)
+        XCTAssertEqual(shape.count, 9_000)
+        XCTAssertTrue(shape.points.allSatisfy { $0.y >= -1.3 && $0.y < -1.05 })
+        XCTAssertLessThan(shape.points.map(\.x).min() ?? 0, -3.3)
+        XCTAssertGreaterThan(shape.points.map(\.x).max() ?? 0, 3.3)
+        XCTAssertEqual(shape, CloudShapes.horizon(count: 9_000))
+    }
+}

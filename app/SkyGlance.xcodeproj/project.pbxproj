@@ -10,6 +10,7 @@
 		0169F1D21B730F3EAF918B43 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 8F4475C8B0646620C0B60A9A /* Fonts */; };
 		052B62D3ABF89EF35D4EA136 /* GalleryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A7F08C7D9AA9E6AE1A8AC7B /* GalleryView.swift */; };
 		0E049952D9310997A4E6EC3C /* FlightPopupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A4A4A665918B2A91C0D63ED /* FlightPopupView.swift */; };
+		1C89FB075762697E4F400C5F /* DataSourcesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 735971E45DE500A014857F5C /* DataSourcesSheet.swift */; };
 		1D5ABE162459D58F6E314217 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 8F4475C8B0646620C0B60A9A /* Fonts */; };
 		38E4A171FB69F8BF9B3909CE /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1175DE664AAB3B3AF28BCE4C /* Theme.swift */; };
 		3DA2A386142D96E26EF13738 /* OverheadKit in Frameworks */ = {isa = PBXBuildFile; productRef = 372E0A781F477FD439FBD0E1 /* OverheadKit */; };
@@ -18,13 +19,16 @@
 		51C10B28B621C95FE4404702 /* FlightPopup.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC62AE35669656E896FCED98 /* FlightPopup.swift */; };
 		57D51A94495E7CBA33ABA63B /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1175DE664AAB3B3AF28BCE4C /* Theme.swift */; };
 		5CD17C2B38297A67212BBC28 /* PointCloud in Frameworks */ = {isa = PBXBuildFile; productRef = A540EEBFE78E5C144BFC3DF9 /* PointCloud */; };
+		60C6D37C35BA25D2E91FBC07 /* SkyWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC37FF925C7FC7162C4A9FDB /* SkyWindowView.swift */; };
 		81022789741E353BC1B5DE6D /* SkyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D3B5552F989AB68A3D7454 /* SkyModel.swift */; };
 		8212D8632D1F17EC0FCE600D /* SkyGlanceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721C2F947E407530994FA0AE /* SkyGlanceWidget.swift */; };
 		857EBC932F8CA6735D15DA07 /* SkyGlanceWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AEB4DF1675F854B334D5A58F /* SkyGlanceWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		8B0C5A8133947878DD987B10 /* SkyGlanceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9604FEB78513F34186BE8030 /* SkyGlanceApp.swift */; };
 		ACE7AC0F572402350AA65FA9 /* SetupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64B60B2564FD6E0B012F7B98 /* SetupView.swift */; };
+		AD086DF5C322609BAE7538D3 /* SkySceneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A0458F9D635A7855798DAF5 /* SkySceneView.swift */; };
 		B5B6D4A78D0577A59676E326 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6298C5524F5C4629B67639C2 /* WidgetKit.framework */; };
-		C28B728F97C4D3E52BF19E71 /* PanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BE40385FDD2B190AD6BECBA /* PanelView.swift */; };
+		BD59C6DAA8A96C71AEEBEA8D /* SkyPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 83F9AC145286974F839D9122 /* SkyPanelView.swift */; };
+		C9D01557D327CE38DD1D1DF7 /* PlaneMark.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86DA657E94F30C5F76775DF9 /* PlaneMark.swift */; };
 		CF1AF7E2063D372DD092FD67 /* OverheadKit in Frameworks */ = {isa = PBXBuildFile; productRef = 190E89D92AE4F9B672AC3424 /* OverheadKit */; };
 		D27C12B8490A9FCD9C73AE55 /* LogbookView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12FFC563AFBFD8152E3C7197 /* LogbookView.swift */; };
 		DF63EC9236A0C096086578FB /* SkyDomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52B603E95612EB2EDF723157 /* SkyDomeView.swift */; };
@@ -59,6 +63,7 @@
 		1175DE664AAB3B3AF28BCE4C /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		12FFC563AFBFD8152E3C7197 /* LogbookView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogbookView.swift; sourceTree = "<group>"; };
 		187E15A59656E875E2C619B2 /* app */ = {isa = PBXFileReference; lastKnownFileType = folder; name = app; path = .; sourceTree = SOURCE_ROOT; };
+		2A0458F9D635A7855798DAF5 /* SkySceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkySceneView.swift; sourceTree = "<group>"; };
 		2BB2613E8C117FE0F0941586 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		3A4A4A665918B2A91C0D63ED /* FlightPopupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlightPopupView.swift; sourceTree = "<group>"; };
 		3E30B8ACD9EE855658CA2CC7 /* PointCloudView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointCloudView.swift; sourceTree = "<group>"; };
@@ -67,7 +72,9 @@
 		6298C5524F5C4629B67639C2 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		64B60B2564FD6E0B012F7B98 /* SetupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupView.swift; sourceTree = "<group>"; };
 		721C2F947E407530994FA0AE /* SkyGlanceWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyGlanceWidget.swift; sourceTree = "<group>"; };
-		7BE40385FDD2B190AD6BECBA /* PanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelView.swift; sourceTree = "<group>"; };
+		735971E45DE500A014857F5C /* DataSourcesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataSourcesSheet.swift; sourceTree = "<group>"; };
+		83F9AC145286974F839D9122 /* SkyPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyPanelView.swift; sourceTree = "<group>"; };
+		86DA657E94F30C5F76775DF9 /* PlaneMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaneMark.swift; sourceTree = "<group>"; };
 		8A7F08C7D9AA9E6AE1A8AC7B /* GalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryView.swift; sourceTree = "<group>"; };
 		8F4475C8B0646620C0B60A9A /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		9604FEB78513F34186BE8030 /* SkyGlanceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyGlanceApp.swift; sourceTree = "<group>"; };
@@ -76,6 +83,7 @@
 		AC62AE35669656E896FCED98 /* FlightPopup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlightPopup.swift; sourceTree = "<group>"; };
 		AEB4DF1675F854B334D5A58F /* SkyGlanceWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = SkyGlanceWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AFD1E0FBC09192E650960637 /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		DC37FF925C7FC7162C4A9FDB /* SkyWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyWindowView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -152,10 +160,10 @@
 			isa = PBXGroup;
 			children = (
 				4B0827CEBC58DFA54D3582EE /* Design */,
+				B658540E863598FD941AD4AB /* Window */,
 				AC62AE35669656E896FCED98 /* FlightPopup.swift */,
 				3A4A4A665918B2A91C0D63ED /* FlightPopupView.swift */,
 				12FFC563AFBFD8152E3C7197 /* LogbookView.swift */,
-				7BE40385FDD2B190AD6BECBA /* PanelView.swift */,
 				64B60B2564FD6E0B012F7B98 /* SetupView.swift */,
 				52B603E95612EB2EDF723157 /* SkyDomeView.swift */,
 				9604FEB78513F34186BE8030 /* SkyGlanceApp.swift */,
@@ -171,6 +179,18 @@
 				AEB4DF1675F854B334D5A58F /* SkyGlanceWidget.appex */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		B658540E863598FD941AD4AB /* Window */ = {
+			isa = PBXGroup;
+			children = (
+				735971E45DE500A014857F5C /* DataSourcesSheet.swift */,
+				86DA657E94F30C5F76775DF9 /* PlaneMark.swift */,
+				83F9AC145286974F839D9122 /* SkyPanelView.swift */,
+				2A0458F9D635A7855798DAF5 /* SkySceneView.swift */,
+				DC37FF925C7FC7162C4A9FDB /* SkyWindowView.swift */,
+			);
+			path = Window;
 			sourceTree = "<group>";
 		};
 		C8CA469D7C4E92029A4D3EFE /* Resources */ = {
@@ -321,16 +341,20 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1C89FB075762697E4F400C5F /* DataSourcesSheet.swift in Sources */,
 				51C10B28B621C95FE4404702 /* FlightPopup.swift in Sources */,
 				0E049952D9310997A4E6EC3C /* FlightPopupView.swift in Sources */,
 				052B62D3ABF89EF35D4EA136 /* GalleryView.swift in Sources */,
 				D27C12B8490A9FCD9C73AE55 /* LogbookView.swift in Sources */,
-				C28B728F97C4D3E52BF19E71 /* PanelView.swift in Sources */,
+				C9D01557D327CE38DD1D1DF7 /* PlaneMark.swift in Sources */,
 				48DD6A4C9A2489EE16D82395 /* PointCloudView.swift in Sources */,
 				ACE7AC0F572402350AA65FA9 /* SetupView.swift in Sources */,
 				DF63EC9236A0C096086578FB /* SkyDomeView.swift in Sources */,
 				8B0C5A8133947878DD987B10 /* SkyGlanceApp.swift in Sources */,
 				81022789741E353BC1B5DE6D /* SkyModel.swift in Sources */,
+				BD59C6DAA8A96C71AEEBEA8D /* SkyPanelView.swift in Sources */,
+				AD086DF5C322609BAE7538D3 /* SkySceneView.swift in Sources */,
+				60C6D37C35BA25D2E91FBC07 /* SkyWindowView.swift in Sources */,
 				38E4A171FB69F8BF9B3909CE /* Theme.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

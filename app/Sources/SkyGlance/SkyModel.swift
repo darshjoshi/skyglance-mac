@@ -195,8 +195,12 @@ final class SkyModel: ObservableObject {
 
     // MARK: - Logbook
 
-    /// `--render` runs beside the real app, so it must not write to its logbook or send alerts.
-    private static var isRendering: Bool { CommandLine.arguments.contains("--render") }
+    /// `--render` and `--window-shot` run beside the real app, and may look at somewhere else
+    /// entirely, so they must not write to its logbook or send alerts.
+    private static var isRendering: Bool {
+        let args = CommandLine.arguments
+        return args.contains("--render") || args.contains("--window-shot")
+    }
 
     private static var logbookURL: URL? {
         guard !isRendering else { return nil }

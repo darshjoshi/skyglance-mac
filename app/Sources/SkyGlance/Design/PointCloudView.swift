@@ -269,7 +269,8 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
         float3 p = mix(from[id].xyz, to[id].xyz, u.blend);
         float cy = cos(u.yaw), sy = sin(u.yaw), cp = cos(u.pitch), sp = sin(u.pitch);
         float3 r = float3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
-        r = float3(r.x, r.y * cp - r.z * sp, r.y * sp + r.z * cp);
+        // Positive pitch looks down on the shape. CloudCamera.project does the same sum.
+        r = float3(r.x, r.y * cp + r.z * sp, -r.y * sp + r.z * cp);
         float depth = r.z + 3.4;
         Vertex out;
         out.position = float4(r.x / depth * 2.6 / u.aspect, r.y / depth * 2.6, 0.5, 1.0);

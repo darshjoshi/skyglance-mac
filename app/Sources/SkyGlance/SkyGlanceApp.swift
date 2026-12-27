@@ -82,7 +82,7 @@ final class AgentDelegate: NSObject, NSApplicationDelegate {
                 // resolve from the view environment, which ImageRenderer defaults
                 // to light no matter what the app appearance says.
                 let renderer = ImageRenderer(
-                    content: PanelView(model: model)
+                    content: SkyPanelView(model: model)
                         .environment(\.colorScheme, args.contains("--dark") ? .dark : .light)
                         // The real panel sits on the menu-bar window material,
                         // which ImageRenderer does not draw. Without a backdrop
@@ -238,7 +238,7 @@ struct SkyGlanceApp: App {
         // .window style gives a real SwiftUI panel instead of an NSMenu, which is
         // what lets the dome exist at all — NSMenu has no layout engine.
         MenuBarExtra {
-            PanelView(model: model)
+            SkyPanelView(model: model)
         } label: {
             // The label is instantiated at launch (unlike the panel content, which
             // .window style defers until first click), so it is the only reliable
@@ -251,6 +251,7 @@ struct SkyGlanceApp: App {
                 .task {
                     model.refreshNotificationPermission()
                     AgentDelegate.showWindow = { showWindow() }
+                    WindowShot.prepare(model)
                     if CommandLine.arguments.contains("--gallery") {
                         // The gallery is the only window this run is for.
                     } else if !Self.setupSeed.isEmpty {
@@ -281,11 +282,11 @@ struct SkyGlanceApp: App {
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 
-        // The same panel as an ordinary window, for when the menu bar item is hidden
-        // behind the notch, or was never noticed.
+        // The main window: the sky from your spot, and one aircraft in detail.
         Window("SkyGlance", id: SkyGlanceApp.skyWindowID) {
-            PanelView(model: model)
+            SkyWindowView(model: model, mode: WindowShot.mode)
         }
+        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         .defaultPosition(.center)
 

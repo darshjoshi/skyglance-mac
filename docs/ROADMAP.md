@@ -25,10 +25,11 @@ explain *why* a threshold was chosen matter more than the threshold itself.
 app/Sources/OverheadKit/    Geometry · FeedClient (3-source merge, breaker) · SkyState
                             Interest (arc, scoring, alert budget, alert wording)
                             Weather (Open-Meteo) · Enrichment (route/operator/photo)
-app/Sources/SkyGlance/      SwiftUI MenuBarExtra(.window) panel:
-                            SkyModel (polling, scoring, alerts) · SkyDomeView (Canvas)
-                            PanelView (headline, capped list, footer)
-                            `--render <path>` draws the panel offscreen to a PNG
+app/Sources/PointCloud/     the shapes the point clouds form, and the camera that draws them
+app/Sources/SkyGlance/      SkyModel (polling, scoring, alerts)
+                            Window/ the main window (Horizon, Dome, Map) and the menu bar panel
+                            Design/ colours, typefaces and the Metal point cloud view
+                            `--window-shot <path>` opens, pictures itself and quits
 app/Sources/skyprobe/       threshold-tuning CLI: what would alert, and why
 app/Tests/                  189 tests, all passing, no network
 app/build-app.sh            wraps into a real .app (Developer ID signed, notarised)

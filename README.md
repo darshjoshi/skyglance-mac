@@ -270,17 +270,16 @@ $APP --gallery
 $APP --gallery --gallery-time dusk --gallery-shape dome --gallery-shot gallery.png
 ```
 
-A menu bar panel cannot be screenshotted on a sleeping or headless display, so the app can render
-itself offscreen:
+The app can open, take a picture of itself and quit, which is how the build is compared with the design:
 
 ```bash
-./build/SkyGlance.app/Contents/MacOS/SkyGlance --render out.png --dark \
-    --at "51.4700, -0.4543" --warmup 150
+$APP --window-shot window.png --window-mode dome --at "51.4700, -0.4543"
+$APP --window-shot panel.png --window-panel
 ```
 
-`--at` polls somewhere else without touching your settings, and `--warmup` waits long enough for the
-motion trails to accumulate — they are built from recorded polls and are invisible in a cold render.
-The screenshot at the top of this page was made with exactly that command.
+`--window-mode` is `horizon`, `dome` or `map`. `--window-pick` chooses the first aircraft, as a click
+would. `--window-panel` pictures the menu bar panel instead of the window. `--at` looks at somewhere
+else without touching your settings. A run like this keeps no logbook and sends no alerts.
 
 `reference/` holds a dependency-free Node implementation of the same architecture. The Mac app does
 not use it and you do not need Node — see [reference/README.md](reference/README.md).
