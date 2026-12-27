@@ -160,6 +160,38 @@ public enum CloudShapes {
         return CloudShape(name: name, points: points)
     }
 
+    /// A light helicopter, nose towards +z: a cabin, a tail boom with its fin and
+    /// tail rotor, skids, and a rotor disc of four blades.
+    public static func helicopter(count: Int, seed: UInt64 = 6) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let part = g.next(), side: Float = g.next() < 0.5 ? 1 : -1
+            if part < 0.36 {                                         // cabin, an egg
+                let a = g.next(0, 2 * .pi), v = g.next(-1, 1), ring = (1 - v * v).squareRoot()
+                let glass = v > 0.25 && sin(a) > -0.2 && g.next() < 0.5
+                return SIMD4(0.2 * ring * cos(a), 0.2 * ring * sin(a), 0.32 + 0.34 * v,
+                             (glass ? CloudTone.warm : CloudTone.base).rawValue)
+            } else if part < 0.52 {                                  // tail boom, tapering
+                let u = g.next(), a = g.next(0, 2 * .pi), r = 0.07 * (1 - 0.6 * u)
+                return SIMD4(r * cos(a), 0.06 + r * sin(a), 0.05 - u * 0.95, CloudTone.base.rawValue)
+            } else if part < 0.58 {                                  // fin and tail rotor
+                let a = g.next(0, 2 * .pi), r = 0.14 * g.next().squareRoot()
+                return SIMD4(0.03, 0.12 + r * sin(a), -0.9 + r * cos(a), CloudTone.bright.rawValue)
+            } else if part < 0.68 {                                  // skids
+                let u = g.next()
+                return SIMD4(side * 0.2, -0.27, 0.62 - u * 0.62, CloudTone.base.rawValue)
+            } else if part < 0.72 {                                  // mast
+                return SIMD4(0, 0.2 + g.next() * 0.1, 0.3, CloudTone.base.rawValue)
+            } else {                                                 // four blades
+                let blade = Float(Int(g.next() * 4)) * .pi / 2 + 0.5, u = g.next().squareRoot() * 0.95
+                let across = g.next(-0.025, 0.025)
+                return SIMD4(u * cos(blade) - across * sin(blade), 0.31, 0.3 + u * sin(blade) + across * cos(blade),
+                             (u > 0.88 ? CloudTone.warm : CloudTone.bright).rawValue)
+            }
+        }
+        return CloudShape(name: "helicopter", points: points)
+    }
+
     /// A twin-engined airliner, nose towards +z, wings along x.
     ///
     /// This is a stand-in drawn from proportions, enough to prove the cloud can

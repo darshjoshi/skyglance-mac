@@ -52,7 +52,7 @@ public struct Surroundings: Codable, Sendable, Equatable {
     static let nearestMetres = 150.0
     /// The skyline never claims more of the sky than this, in degrees. Whoever
     /// set up a spot chose it because they can see sky from it.
-    static let highestSkyline = 10.0
+    static let highestSkyline = 18.0
     /// How high up the observer probably is, when they have not said: level with
     /// the taller roofs of their own neighbourhood, and never lower than a fourth
     /// floor. Someone who set a spot up to watch aircraft can see over next door.

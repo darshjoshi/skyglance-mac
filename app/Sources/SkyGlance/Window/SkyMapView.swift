@@ -122,7 +122,8 @@ struct SkyMapView: NSViewRepresentable {
             let look = PlaneAnnotation.Look(
                 name: s.label, spoken: s.spokenPlace, heading: s.trackDegrees ?? 0,
                 size: s.markSize * 0.8, isSelected: plane.id == selectedID,
-                isProminent: plane.id == selectedID || (plane.isVisible && s.isLargeEnoughToSee))
+                isProminent: plane.id == selectedID || (plane.isVisible && s.isLargeEnoughToSee),
+                isRotorcraft: s.isRotorcraft)
             let place = CLLocationCoordinate2D(latitude: s.coordinate.latitude, longitude: s.coordinate.longitude)
             if let mark = marks[plane.id] {
                 gone[plane.id] = nil
@@ -194,6 +195,7 @@ final class PlaneAnnotation: NSObject, MKAnnotation {
         var size: CGFloat
         var isSelected: Bool
         var isProminent: Bool
+        var isRotorcraft: Bool
     }
 
     let id: String
@@ -227,7 +229,8 @@ final class PlaneMarkView: MKAnnotationView {
     func show(_ look: PlaneAnnotation.Look) {
         let mark = PlaneMark(name: look.name, heading: look.heading,
                              size: look.isProminent ? look.size : 12,
-                             isSelected: look.isSelected, showsName: false, isDim: !look.isProminent)
+                             isSelected: look.isSelected, showsName: false, isDim: !look.isProminent,
+                             isRotorcraft: look.isRotorcraft)
         if let host {
             host.rootView = mark
         } else {

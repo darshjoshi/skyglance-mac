@@ -13,6 +13,7 @@ struct SkyWindowView: View {
     static let size = CGSize(width: 1180, height: 760)
     private static let titleBar: CGFloat = 32
     private static let modelShape = CloudShapes.airliner(count: 3_200)
+    private static let helicopterShape = CloudShapes.helicopter(count: 3_200)
 
     init(model: SkyModel, mode: SkyMode = .horizon) {
         self.model = model
@@ -173,7 +174,7 @@ struct SkyWindowView: View {
             let detail = model.detail?.hex == s.id ? model.detail : nil
             let photo = detail?.photo
             HStack(alignment: .top, spacing: 16) {
-                PointCloudView(shape: Self.modelShape, colours: theme.modelColours,
+                PointCloudView(shape: s.isRotorcraft ? Self.helicopterShape : Self.modelShape, colours: theme.modelColours,
                                spin: 0.16, tilt: 0.5, pointSize: 1.8)
                     .frame(width: photo == nil ? 236 : 200, height: photo == nil ? 204 : 173)
                     .accessibilityLabel("\(s.shortName), turning slowly")
@@ -217,7 +218,8 @@ struct SkyWindowView: View {
                         // The credit is a condition of using the photo, so it is never dropped.
                         Text("Photo © \(photo.photographer), planespotters.net")
                             .font(SkyFont.text(11)).foregroundStyle(theme.mute)
-                            .lineLimit(1)
+                            // A long name takes a second line; it is not cut short.
+                            .lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(width: 216)
                     .onTapGesture { if let link = URL(string: photo.link) { NSWorkspace.shared.open(link) } }
@@ -286,7 +288,7 @@ struct SkyWindowView: View {
                 let s = plane.sighting
                 Button { model.select(plane.id) } label: {
                     HStack(spacing: 12) {
-                        PlaneGlyph().fill(theme.ink).frame(width: 20, height: 20)
+                        PlaneGlyph(isRotorcraft: s.isRotorcraft).fill(theme.ink).frame(width: 20, height: 20)
                             .rotationEffect(.degrees(s.trackDegrees ?? 0))
                         Text(s.shortName).font(SkyFont.text(14, weight: .medium)).lineLimit(1)
                         Spacer(minLength: 8)

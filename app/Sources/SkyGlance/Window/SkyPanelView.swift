@@ -136,7 +136,7 @@ struct SkyPanelView: View {
                     let s = plane.sighting
                     Button { open(plane.id) } label: {
                         HStack(spacing: 12) {
-                            PlaneGlyph().fill(theme.ink).frame(width: 22, height: 22)
+                            PlaneGlyph(isRotorcraft: s.isRotorcraft).fill(theme.ink).frame(width: 22, height: 22)
                                 .rotationEffect(.degrees(s.trackDegrees ?? 0))
                             Text(s.shortName).font(SkyFont.text(14, weight: .medium)).lineLimit(1)
                             Spacer(minLength: 8)

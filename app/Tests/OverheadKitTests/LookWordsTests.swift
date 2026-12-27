@@ -18,6 +18,20 @@ final class LookWordsTests: XCTestCase {
         XCTAssertEqual(LookWords.place(bearingDegrees: 180, elevationDegrees: 42), "South, 42° up")
     }
 
+    func testTypeNamesLoseTheirMakers() {
+        XCTAssertEqual(LookWords.typeName("BOMBARDIER BD-100 Challenger 350"), "BD-100 Challenger 350")
+        XCTAssertEqual(LookWords.typeName("AIRBUS HELICOPTERS EC-135/635"), "EC-135/635")
+        XCTAssertEqual(LookWords.typeName("MCDONNELL DOUGLAS MD-11"), "MD-11")
+        XCTAssertEqual(LookWords.typeName("BOEING 737 MAX 9"), "737 MAX 9")
+        XCTAssertEqual(LookWords.typeName("AIRBUS A-320neo"), "A-320neo")
+        XCTAssertEqual(LookWords.typeName("BELL 505 JetRanger X"), "505 JetRanger X")
+        // The last word is never dropped, and a name is never cut to a scrap.
+        XCTAssertEqual(LookWords.typeName("CESSNA CITATION"), "CITATION")
+        XCTAssertEqual(LookWords.typeName("LEARJET 5"), "LEARJET 5")
+        XCTAssertEqual(LookWords.typeName("Concorde"), "Concorde")
+        XCTAssertEqual(LookWords.typeName(""), "")
+    }
+
     func testFistsOnlyWhereTheyHelp() {
         XCTAssertNil(LookWords.fists(elevationDegrees: 4))
         XCTAssertEqual(LookWords.fists(elevationDegrees: 10), "One fist up")

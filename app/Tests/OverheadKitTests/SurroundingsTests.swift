@@ -176,7 +176,7 @@ final class SurroundingsTests: XCTestCase {
     func testSkylineNeverWallsOffTheSky() {
         let cliff = block(east: -40, north: 500, side: 80, height: 400)
         let s = Surroundings(buildings: [cliff], latitude: 0, longitude: 0, release: "test")
-        XCTAssertEqual(s.skylineElevation(bearingDegrees: 0), 10, accuracy: 1e-6)
+        XCTAssertEqual(s.skylineElevation(bearingDegrees: 0), 18, accuracy: 1e-6)
     }
 
     func testABuildingAcrossNorthRaisesBothSidesOfIt() {

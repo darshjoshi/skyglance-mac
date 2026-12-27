@@ -38,6 +38,23 @@ public enum LookWords {
     }
 
     /// "Dubai to New York", when both ends of the route are known by a name a person would use.
+    /// An aircraft type, short enough to head a line.
+    ///
+    /// The registers write "AIRBUS HELICOPTERS EC-135/635" and "BOMBARDIER BD-100
+    /// Challenger 350": the maker shouted, then the model. The maker's words are
+    /// dropped, however many there are, and the model is left as it was written.
+    /// A name that is one word, or that would shrink to almost nothing, is kept whole.
+    public static func typeName(_ description: String) -> String {
+        let words = description.split(separator: " ")
+        // A maker's word is capital letters and nothing else. "737" and "A-320neo" are not.
+        let makers = words.prefix { word in
+            word.count > 1 && word.allSatisfy { $0.isLetter && $0.isUppercase || $0 == "-" || $0 == "." }
+                && word.contains { $0.isLetter }
+        }.count
+        let kept = words.dropFirst(max(0, min(makers, words.count - 1))).joined(separator: " ")
+        return kept.count >= 3 ? kept : description
+    }
+
     public static func route(_ route: RouteInfo?) -> String? {
         guard let route, let from = route.origin.flatMap(name), let to = route.destination.flatMap(name) else {
             return nil

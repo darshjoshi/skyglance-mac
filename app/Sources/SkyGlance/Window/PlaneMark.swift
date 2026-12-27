@@ -3,11 +3,26 @@ import SwiftUI
 
 /// An aircraft seen from above, nose up, in a square from -1 to 1.
 struct PlaneGlyph: Shape {
+    /// A helicopter is drawn as one: a pod, a tail boom and a rotor.
+    var isRotorcraft = false
+
     func path(in rect: CGRect) -> Path {
         let s = min(rect.width, rect.height) / 2
         let c = CGPoint(x: rect.midX, y: rect.midY)
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x * s, y: c.y + y * s) }
         var path = Path()
+        if isRotorcraft {
+            // The cabin, then the boom, then the tail rotor across its end.
+            path.addEllipse(in: CGRect(x: c.x - 0.24 * s, y: c.y - 0.62 * s, width: 0.48 * s, height: 0.8 * s))
+            path.addRect(CGRect(x: c.x - 0.055 * s, y: c.y + 0.1 * s, width: 0.11 * s, height: 0.8 * s))
+            path.addRect(CGRect(x: c.x - 0.26 * s, y: c.y + 0.84 * s, width: 0.52 * s, height: 0.1 * s))
+            // Two blades crossed over the cabin, as a rotor caught mid-turn.
+            for turn in [CGFloat.pi / 4, -CGFloat.pi / 4] {
+                let blade = Path(CGRect(x: -0.98 * s, y: -0.055 * s, width: 1.96 * s, height: 0.11 * s))
+                path.addPath(blade.applying(CGAffineTransform(translationX: c.x, y: c.y - 0.22 * s).rotated(by: turn)))
+            }
+            return path
+        }
         // Fuselage, rounded at the nose and tapered to the tail.
         path.move(to: p(0, -1))
         path.addQuadCurve(to: p(0.11, -0.72), control: p(0.11, -0.95))
@@ -48,11 +63,12 @@ struct PlaneMark: View {
     let showsName: Bool
     let isDim: Bool
     var nameAbove = false
+    var isRotorcraft = false
 
     var body: some View {
         // The name hangs below without taking part in layout, so the outline
         // itself sits exactly where the aircraft is.
-        PlaneGlyph()
+        PlaneGlyph(isRotorcraft: isRotorcraft)
             .fill(isSelected ? SkyTheme.amber : Color.white)
             .frame(width: size, height: size)
             .rotationEffect(.degrees(heading))
@@ -84,11 +100,7 @@ extension Sighting {
     /// any title it is put in. A leading all-capitals maker's name is dropped.
     var shortName: String {
         guard let description, !description.isEmpty else { return typeCode ?? label }
-        let words = description.split(separator: " ")
-        if words.count > 1, words[0].allSatisfy({ $0.isUppercase || $0 == "-" }) {
-            return words.dropFirst().joined(separator: " ")
-        }
-        return description
+        return LookWords.typeName(description)
     }
 
     /// How big to draw it, from how big it looks from here.

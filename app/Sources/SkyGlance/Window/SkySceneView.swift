@@ -292,7 +292,7 @@ struct SkySceneView: View {
             Button { onPick(p.id) } label: {
                 PlaneMark(name: s.label, heading: layout.heading(of: s, mode: mode), size: p.size,
                           isSelected: p.id == selectedID, showsName: p.showsName,
-                          isDim: !p.prominent, nameAbove: p.nameAbove)
+                          isDim: !p.prominent, nameAbove: p.nameAbove, isRotorcraft: s.isRotorcraft)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(s.spokenPlace)
