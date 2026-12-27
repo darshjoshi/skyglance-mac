@@ -73,6 +73,31 @@ struct SkyLayout {
         return max(40, ground - CGFloat(lift) * (ground - top))
     }
 
+    /// The bearing under a place across the horizon view; the opposite of `horizonX`.
+    /// The room at the sides carries the view on a little past its arc.
+    func horizonBearing(x: CGFloat) -> Double {
+        arc.start + Double((x - pad) / (size.width - 2 * pad)) * arc.span
+    }
+
+    /// How tall the land stands at evenly spaced places across the horizon view,
+    /// in the point cloud's units above the bottom edge. Buildings are drawn to
+    /// the same scale as the aircraft above them.
+    func skylineHeights(of surroundings: Surroundings, columns: Int = 420) -> [Float] {
+        let unitsPerPoint = -2 * CloudShapes.floor / Float(size.height)
+        let step = arc.span * Double(size.width / (size.width - 2 * pad)) / Double(columns)
+        return (0..<columns).map { column in
+            let bearing = horizonBearing(x: (CGFloat(column) + 0.5) / CGFloat(columns) * size.width)
+            // The tallest thing anywhere in the column, so a thin tower is not stepped over.
+            var highest = 0.0
+            var offset = -step / 2
+            while offset <= step / 2 {
+                highest = max(highest, surroundings.skylineElevation(bearingDegrees: bearing + offset))
+                offset += Surroundings.skylineStep
+            }
+            return Float(size.height - horizonY(elevation: highest)) * unitsPerPoint
+        }
+    }
+
     func domePoint(bearing: Double, elevation: Double, radius: Float = 1) -> CGPoint {
         let p = CloudCamera.project(
             CloudCamera.domePoint(bearingDegrees: bearing, elevationDegrees: elevation, radius: radius),
@@ -118,6 +143,9 @@ struct SkySceneView: View {
     let selectedID: String?
     let profile: ViewingProfile
     let observer: Coordinate
+    /// The buildings around the spot, once they are known. Without them the
+    /// horizon is a plain made-up land line.
+    var surroundings: Surroundings?
     /// The window's sky, or the smaller one in the menu bar panel.
     var size = SkySceneView.windowSize
     /// The panel's version: smaller aircraft, and a name only on the chosen one.
@@ -149,7 +177,10 @@ struct SkySceneView: View {
                            startPoint: .top, endPoint: .bottom)
                 .opacity(mode == .horizon ? 0 : 1)
 
-            PointCloudView(shape: shape, colours: theme.cloudColours,
+            PointCloudView(shape: shape,
+                           // By day the land is a blue silhouette against the pale foot of
+                           // the sky. White points there are lost, and so are the aircraft.
+                           colours: mode == .horizon && theme.time == .day ? SkyTheme.dayLand : theme.cloudColours,
                            tilt: mode == .dome ? SkyLayout.domePitch : 0,
                            travelTime: 1.7, pointSize: 2)
                 .offset(x: mode == .dome ? layout.domeShift : 0)
@@ -175,10 +206,30 @@ struct SkySceneView: View {
 
     private var shape: CloudShape {
         switch mode {
-        case .horizon: return Self.horizonShape
+        case .horizon: return Self.skyline(of: surroundings, in: layout) ?? Self.horizonShape
         case .dome: return Self.domeShape
         case .map: return Self.starShape
         }
+    }
+
+    // MARK: - The real skyline
+
+    private static var skylines: [String: CloudShape] = [:]
+
+    /// The roofline around the spot as a line of points, each stretch of it under
+    /// the part of the sky it hides: an aircraft drawn just above a tower here is
+    /// just above that tower from the window. Nil where there is nothing to draw.
+    static func skyline(of surroundings: Surroundings?, in layout: SkyLayout) -> CloudShape? {
+        guard let surroundings, surroundings.hasSkyline else { return nil }
+        let key = "\(surroundings.latitude),\(surroundings.longitude),\(surroundings.release),"
+            + "\(surroundings.skyline.count),\(surroundings.skyline.reduce(0, +)),"
+            + "\(layout.size),\(layout.pad),\(layout.top),\(layout.arc)"
+        if let made = skylines[key] { return made }
+        let shape = CloudShapes.skyline(count: points, heights: layout.skylineHeights(of: surroundings),
+                                        halfWidth: Float(layout.size.width / layout.size.height) * -CloudShapes.floor)
+        if skylines.count > 12 { skylines.removeAll() }
+        skylines[key] = shape
+        return shape
     }
 
     /// One aircraft, with where and how it is drawn.

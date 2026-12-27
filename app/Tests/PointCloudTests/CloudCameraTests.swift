@@ -52,4 +52,17 @@ final class CloudCameraTests: XCTestCase {
         XCTAssertGreaterThan(shape.points.map(\.x).max() ?? 0, 3.3)
         XCTAssertEqual(shape, CloudShapes.horizon(count: 9_000))
     }
+
+    func testASkylineStandsOnTheBottomEdgeAndFollowsItsOutline() {
+        // Flat on the left half, a tower on the right half.
+        let shape = CloudShapes.skyline(count: 4_000, heights: [0.1, 0.1, 0.6, 0.6], halfWidth: 2)
+        XCTAssertEqual(shape.count, 4_000)
+        let bottom = CloudCamera.project(SIMD3(0, CloudShapes.floor, 0), yaw: 0, pitch: 0, aspect: 2)
+        XCTAssertEqual(bottom.y, -1, accuracy: 1e-5, "the floor is the bottom edge of the view")
+        let left = shape.points.filter { $0.x < 0 }, right = shape.points.filter { $0.x >= 0 }
+        XCTAssertLessThanOrEqual(left.map(\.y).max() ?? 9, CloudShapes.floor + 0.1 + 1e-5)
+        XCTAssertEqual(right.map(\.y).max() ?? 0, CloudShapes.floor + 0.6, accuracy: 1e-4)
+        XCTAssertTrue(shape.points.allSatisfy { $0.y >= CloudShapes.floor - 1e-5 && abs($0.x) <= 2 })
+        XCTAssertEqual(CloudShapes.skyline(count: 10, heights: [], halfWidth: 2).count, 0)
+    }
 }

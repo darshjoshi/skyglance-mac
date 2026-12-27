@@ -32,6 +32,7 @@ struct SkyWindowView: View {
                 SkySceneView(mode: mode, theme: theme, planes: planes, selectedID: subject?.id,
                              profile: model.viewingProfile,
                              observer: model.observer ?? Coordinate(latitude: 0, longitude: 0),
+                             surroundings: model.surroundings,
                              onPick: { model.select($0) })
                 // A soft shade behind the headline where the dome or map would run under it.
                 EllipticalGradient(stops: [.init(color: Color(hex: 0x070D1F).opacity(0.82), location: 0),

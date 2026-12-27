@@ -218,7 +218,10 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
         if isSpinning, !view.isPaused { yaw += Float(spin * min(0.1, now - lastFrame)) }
         lastFrame = now
 
-        var t = blend(at: now), alpha: Float = 1
+        // A view that is not running has nowhere to travel: it is at rest, or its
+        // window is covered. Either way it shows where the points are going, so a
+        // shape that arrives while the window is hidden is there when it is seen.
+        var t = view.isPaused ? 1 : blend(at: now), alpha: Float = 1
         if reduceMotion, travelStarted > 0 {
             // No travel: the old shape fades out, the new one fades in.
             alpha = abs(2 * t - 1)

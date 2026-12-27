@@ -57,6 +57,9 @@ final class SkyModel: ObservableObject {
     /// the app can still ask. This happens when settings arrive without the setup
     /// screens having run, as they do from a backup or an earlier version.
     @Published private(set) var notificationsNeverAsked = false
+    /// The buildings around the spot: the skyline of the Horizon view. Nil until
+    /// they have been fetched, and where nobody has mapped any.
+    @Published private(set) var surroundings: Surroundings?
 
     /// Popups fired today, alongside `alertsToday`. Two channels, two counts —
     /// showing one total would make the footer lie about whichever fired.
@@ -490,6 +493,37 @@ final class SkyModel: ObservableObject {
         return totalCount > 0 ? .live(totalCount) : .silent
     }
 
+    /// Fetched once for a spot and kept on this Mac; after that it is read from there.
+    /// Previews of other places keep nothing.
+    private lazy var surroundingsClient = SurroundingsClient(folder: Self.isRendering ? nil
+        : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent("SkyGlance/surroundings"))
+    private var surroundingsTask: Task<Void, Never>?
+
+    /// The spot the buildings were last asked for. Polling restarts for many
+    /// reasons, and none of them is a reason to start this fetch again.
+    private var surroundingsSpot: Coordinate?
+
+    private func loadSurroundings(around coordinate: Coordinate) {
+        guard coordinate != surroundingsSpot else { return }
+        surroundingsSpot = coordinate
+        surroundingsTask?.cancel()
+        surroundings = nil
+        surroundingsTask = Task { [weak self, surroundingsClient] in
+            do {
+                let found = try await surroundingsClient.surroundings(near: coordinate)
+                guard !Task.isCancelled else { return }
+                self?.surroundings = found
+            } catch {
+                // A plain horizon is a fine thing to show, so this only goes in the log.
+                // Forgetting the spot lets the next restart try again.
+                NSLog("SkyGlance: no buildings for this spot yet: %@", String(describing: error))
+                guard !Task.isCancelled else { return }
+                self?.surroundingsSpot = nil
+            }
+        }
+    }
+
     func restart() {
         pollTask?.cancel()
         // Nothing to poll until we know where the user is. Polling a guessed
@@ -500,6 +534,7 @@ final class SkyModel: ObservableObject {
             pollTask = nil
             return
         }
+        loadSurroundings(around: coordinate)
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }

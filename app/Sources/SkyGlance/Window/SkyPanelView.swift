@@ -59,6 +59,7 @@ struct SkyPanelView: View {
             ZStack(alignment: .topLeading) {
                 SkySceneView(mode: .horizon, theme: theme, planes: planes, selectedID: subject?.id,
                              profile: model.viewingProfile, observer: observer,
+                             surroundings: model.surroundings,
                              size: SkySceneView.panelSize, compact: true,
                              onPick: { open($0) })
                     // A picture that is minutes old is shown faint, so it is not mistaken for now.

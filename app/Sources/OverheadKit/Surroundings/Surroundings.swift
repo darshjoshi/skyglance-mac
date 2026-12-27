@@ -45,6 +45,28 @@ public struct Surroundings: Codable, Sendable, Equatable {
     public static let skylineStep = 0.25
     /// How far out buildings are fetched, and so how far the skyline looks.
     public static let reachMetres = 3_000.0
+    /// Buildings nearer than this are left out of the skyline: the one the
+    /// observer is in, and the block around it. Whether those hide any sky turns
+    /// on which floor the observer is on and which way the window faces, and a
+    /// wrong guess would wall off sky they can see. The skyline is the far one.
+    static let nearestMetres = 150.0
+    /// The skyline never claims more of the sky than this, in degrees. Whoever
+    /// set up a spot chose it because they can see sky from it.
+    static let highestSkyline = 10.0
+    /// How high up the observer probably is, when they have not said: level with
+    /// the taller roofs of their own neighbourhood, and never lower than a fourth
+    /// floor. Someone who set a spot up to watch aircraft can see over next door.
+    /// Too high a guess only draws the skyline a little low; too low a guess
+    /// draws a wall where they have open sky.
+    static func likelyEyeHeight(among buildings: [NearbyBuilding], around observer: SIMD2<Double>) -> Double {
+        let near = buildings.compactMap { building -> Double? in
+            let centre = building.centre - observer
+            return centre.x * centre.x + centre.y * centre.y <= 400 * 400 ? building.height : nil
+        }.sorted()
+        guard !near.isEmpty else { return 12 }
+        return max(12, near[min(near.count - 1, near.count * 9 / 10)])
+    }
+
     /// A storey, when only the number of floors is known.
     static let storeyMetres = 3.2
     /// A building nobody has measured: two storeys.
@@ -70,9 +92,15 @@ extension Surroundings {
     /// - Parameters:
     ///   - eyeHeight: how far above the ground the observer's eyes are. Someone on
     ///     the tenth floor sees over what blocks the view from the street.
+    ///     Nil takes a guess from the buildings around them; see `likelyEyeHeight`.
     ///   - pointCount: how many points to scatter over the buildings for the map.
+    ///   - observerOffset: where the observer really is, in metres east and north
+    ///     of the rounded centre. The skyline is what they see, so it is worked
+    ///     out from there; that sum is done on this Mac and sent nowhere.
     public init(buildings: [NearbyBuilding], latitude: Double, longitude: Double, release: String,
-                eyeHeight: Double = 12, pointCount: Int = 6_000, seed: UInt64 = 7) {
+                observerOffset: SIMD2<Double> = SIMD2(0, 0),
+                eyeHeight: Double? = nil, pointCount: Int = 6_000, seed: UInt64 = 7) {
+        let eyeHeight = eyeHeight ?? Self.likelyEyeHeight(among: buildings, around: observerOffset)
         self.latitude = latitude
         self.longitude = longitude
         self.release = release
@@ -84,11 +112,13 @@ extension Surroundings {
         let steps = Int(360 / Self.skylineStep)
         var line = [Float](repeating: 0, count: steps)
         for building in buildings {
-            let centre = building.centre
+            let centre = building.centre - observerOffset
             let distance = (centre.x * centre.x + centre.y * centre.y).squareRoot()
             // One standing right on top of the observer is the one they are in.
-            guard distance > 40, distance <= Self.reachMetres, building.height > eyeHeight else { continue }
-            let elevation = Float(atan2(building.height - eyeHeight, distance) * 180 / .pi)
+            guard distance > Self.nearestMetres, distance <= Self.reachMetres,
+                  building.height > eyeHeight else { continue }
+            let elevation = Float(min(Self.highestSkyline,
+                                      atan2(building.height - eyeHeight, distance) * 180 / .pi))
             var bearing = atan2(centre.x, centre.y) * 180 / .pi
             if bearing < 0 { bearing += 360 }
             let halfWidth = max(Self.skylineStep / 2, building.area.squareRoot() / distance * 90 / .pi)
@@ -182,13 +212,15 @@ public actor SurroundingsClient {
         Coordinate(latitude: (c.latitude * 100).rounded() / 100, longitude: (c.longitude * 100).rounded() / 100)
     }
 
+    /// Results are filed by the spot itself, to about ten metres, because the
+    /// skyline is the view from exactly there. The file never leaves this Mac.
     private static func key(_ c: Coordinate) -> String {
-        String(format: "%.2f_%.2f", c.latitude, c.longitude)
+        String(format: "%.4f_%.4f", c.latitude, c.longitude)
     }
 
     /// What is on disk or in memory for a spot, without fetching.
     public func cached(near coordinate: Coordinate) -> Surroundings? {
-        let centre = Self.centre(for: coordinate), key = Self.key(centre)
+        let key = Self.key(coordinate)
         if let known = memory[key] { return known }
         guard let folder,
               let data = try? Data(contentsOf: folder.appendingPathComponent("surroundings-\(key).json")),
@@ -198,13 +230,13 @@ public actor SurroundingsClient {
     }
 
     /// The surroundings of a spot, from the cache if they are there, else fetched.
-    public func surroundings(near coordinate: Coordinate, eyeHeight: Double = 12) async throws -> Surroundings {
+    public func surroundings(near coordinate: Coordinate, eyeHeight: Double? = nil) async throws -> Surroundings {
         if let known = cached(near: coordinate) { return known }
         let centre = Self.centre(for: coordinate)
         let release = try await newestRelease()
         guard let url = URL(string: "\(Self.host)/tiles/\(release)/buildings.pmtiles") else { throw Failure.noRelease }
         let reader = PMTilesReader(url: url, session: session)
-        let tiles = Self.tiles(around: centre, reach: Surroundings.reachMetres)
+        let tiles = Self.tiles(around: centre, reach: Surroundings.reachMetres + 800)
 
         var buildings = [NearbyBuilding](), fetched = 0
         try await withThrowingTaskGroup(of: [NearbyBuilding]?.self) { group in
@@ -223,9 +255,11 @@ public actor SurroundingsClient {
         }
         guard fetched > 0 else { throw Failure.nothingFetched }
 
+        let offset = SIMD2((coordinate.longitude - centre.longitude) * 111_200 * cos(centre.latitude * .pi / 180),
+                           (coordinate.latitude - centre.latitude) * 111_200)
         let result = Surroundings(buildings: buildings, latitude: centre.latitude, longitude: centre.longitude,
-                                  release: release, eyeHeight: eyeHeight)
-        let key = Self.key(centre)
+                                  release: release, observerOffset: offset, eyeHeight: eyeHeight)
+        let key = Self.key(coordinate)
         memory[key] = result
         if let folder, let data = try? JSONEncoder().encode(result) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -286,8 +320,9 @@ public actor SurroundingsClient {
                                                        ?? Surroundings.unknownHeightMetres)
             let made = NearbyBuilding(outline: outline, height: height, heightIsKnown: known)
             let centre = made.centre
-            return centre.x * centre.x + centre.y * centre.y <= Surroundings.reachMetres * Surroundings.reachMetres
-                ? made : nil
+            // The centre is rounded, so the observer can be most of a kilometre from it.
+            let reach = Surroundings.reachMetres + 800
+            return centre.x * centre.x + centre.y * centre.y <= reach * reach ? made : nil
         }
     }
 }

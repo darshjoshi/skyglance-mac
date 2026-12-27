@@ -71,6 +71,9 @@ struct SkyTheme: Equatable {
         }
     }
 
+    /// Land along the horizon in daylight: hazy blue, with a darker roofline.
+    static let dayLand: [Color] = [Color(hex: 0x6F96C4), Color(hex: 0x3F6799), Color(hex: 0xFFF3D6), amber]
+
     /// The four colours a point cloud draws with over this sky: body, bright
     /// edges, warm detail, and the amber accent.
     var cloudColours: [Color] {

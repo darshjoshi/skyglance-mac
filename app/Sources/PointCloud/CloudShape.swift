@@ -103,6 +103,10 @@ public enum CloudShapes {
     /// How far the dome sits below the middle of its view, so its top is not cut off.
     public static let domeDrop: Float = 0.35
 
+    /// The bottom edge of a view in the cloud's own units, for a shape that lies flat
+    /// against the screen: `CloudCamera.distance / CloudCamera.zoom` below the middle.
+    public static let floor: Float = -CloudCamera.distance / CloudCamera.zoom
+
     /// A low line of land along the bottom of a wide view, with the sky above it
     /// left empty for aircraft.
     ///
@@ -113,8 +117,6 @@ public enum CloudShapes {
     ///   in the cloud's own units. 3.4 fills a view five times as wide as it is tall.
     public static func horizon(count: Int, halfWidth: Float = 3.4, seed: UInt64 = 4) -> CloudShape {
         var g = SeededGenerator(seed: seed)
-        let base: Float = -1.3
-        // Heights of the outline at evenly spaced posts; points fill beneath it.
         let posts = 180
         var heights = [Float](repeating: 0, count: posts + 1)
         var block: Float = 0, remaining = 0
@@ -128,16 +130,34 @@ public enum CloudShapes {
             remaining -= 1
             heights[i] = rolling + block
         }
+        return skyline(count: count, heights: heights, halfWidth: halfWidth, base: -1.3, seed: seed, name: "horizon")
+    }
+
+    /// Land along the bottom of a view with a given outline: the real skyline of
+    /// a spot, once it is known.
+    ///
+    /// - Parameters:
+    ///   - heights: how far the outline stands above `base` at evenly spaced
+    ///     places from the left edge to the right, in the cloud's own units.
+    ///   - halfWidth: how far the land reaches either side of the middle.
+    public static func skyline(count: Int, heights: [Float], halfWidth: Float, base: Float = floor,
+                               seed: UInt64 = 5, name: String = "skyline") -> CloudShape {
+        guard !heights.isEmpty else { return CloudShape(name: name, points: []) }
+        var g = SeededGenerator(seed: seed)
+        let tallest = max(heights.max() ?? 0, 0.001)
         let points = (0..<count).map { _ -> SIMD4<Float> in
             let x = g.next()
-            let top = heights[Int(x * Float(posts))]
-            let onEdge = g.next() < 0.35
-            let y = onEdge ? top : top * g.next()
-            let lit = !onEdge && top > 0.07 && g.next() < 0.12
+            let top = heights[min(heights.count - 1, Int(x * Float(heights.count)))]
+            let onEdge = g.next() < 0.22
+            // More of the rest sits near the roofline than at the foot, so the outline
+            // reads as a mass with a rim and not as a floating strip.
+            let y = onEdge ? top : top * g.next().squareRoot()
+            // Lit windows, on the taller parts only.
+            let lit = !onEdge && top > tallest * 0.45 && g.next() < 0.12
             let tone: CloudTone = onEdge ? .bright : (lit ? .warm : .base)
             return SIMD4((x * 2 - 1) * halfWidth, base + y, g.next(-0.05, 0.05), tone.rawValue)
         }
-        return CloudShape(name: "horizon", points: points)
+        return CloudShape(name: name, points: points)
     }
 
     /// A twin-engined airliner, nose towards +z, wings along x.

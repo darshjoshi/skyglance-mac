@@ -144,10 +144,39 @@ final class SurroundingsTests: XCTestCase {
     func testSkylineIgnoresWhatIsBelowTheEyeTooCloseOrTooFar() {
         let low = block(east: 500, north: 0, side: 30, height: 10)
         let home = block(east: -10, north: -10, side: 20, height: 80)
+        let nextDoor = block(east: 100, north: -10, side: 20, height: 80)
         let far = block(east: 0, north: 9_000, side: 50, height: 300)
-        let s = Surroundings(buildings: [low, home, far], latitude: 0, longitude: 0, release: "test")
+        let s = Surroundings(buildings: [low, home, nextDoor, far], latitude: 0, longitude: 0, release: "test")
         XCTAssertFalse(s.skyline.contains { $0 > 0 })
         XCTAssertFalse(s.hasSkyline)
+    }
+
+    func testSkylineIsSeenFromWhereTheObserverReallyIs() {
+        // The same tower, but the observer stands 400 m east of the rounded centre,
+        // so it is 610 m off: atan(100 / 610) is 9.31 degrees.
+        let tower = block(east: 1_000, north: -10, side: 20, height: 112)
+        let s = Surroundings(buildings: [tower], latitude: 0, longitude: 0, release: "test",
+                             observerOffset: SIMD2(400, 0))
+        XCTAssertEqual(s.skylineElevation(bearingDegrees: 90), 9.31, accuracy: 0.05)
+    }
+
+    func testAnObserverWhoHasNotSaidIsTakenToSeeOverTheirNeighbours() {
+        // Ten neighbours of 30 m, and a 130 m tower a kilometre east.
+        let street = (0..<10).map { block(east: Double($0) * 30 - 150, north: 200, side: 20, height: 30) }
+        let tower = block(east: 1_000, north: -10, side: 20, height: 130)
+        let s = Surroundings(buildings: street + [tower], latitude: 0, longitude: 0, release: "test")
+        // From 30 m up the street hides nothing, and the tower stands atan(100 / 1010) = 5.65 degrees.
+        XCTAssertEqual(s.skylineElevation(bearingDegrees: 0), 0, accuracy: 1e-6)
+        XCTAssertEqual(s.skylineElevation(bearingDegrees: 90), 5.65, accuracy: 0.05)
+        // With nothing near, the fourth floor.
+        let alone = Surroundings(buildings: [tower], latitude: 0, longitude: 0, release: "test")
+        XCTAssertEqual(alone.skylineElevation(bearingDegrees: 90), 6.67, accuracy: 0.05)
+    }
+
+    func testSkylineNeverWallsOffTheSky() {
+        let cliff = block(east: -40, north: 500, side: 80, height: 400)
+        let s = Surroundings(buildings: [cliff], latitude: 0, longitude: 0, release: "test")
+        XCTAssertEqual(s.skylineElevation(bearingDegrees: 0), 10, accuracy: 1e-6)
     }
 
     func testABuildingAcrossNorthRaisesBothSidesOfIt() {
