@@ -60,4 +60,13 @@ final class LookWordsTests: XCTestCase {
         XCTAssertEqual(LookWords.route(RouteInfo(airline: nil, origin: bare, destination: newYork)),
                        "KTEB to New York")
     }
+
+    func testARouteWithinOneCityIsNotTheCityTwice() {
+        let heliport = AirportRef(icao: "KJRB", iata: "JRB", name: "Downtown Manhattan Heliport", municipality: "New York")
+        let kennedy = AirportRef(icao: "KJFK", iata: "JFK", name: "John F Kennedy International", municipality: "New York")
+        XCTAssertEqual(LookWords.route(RouteInfo(airline: nil, origin: heliport, destination: heliport)),
+                       "Round trip from New York")
+        XCTAssertEqual(LookWords.route(RouteInfo(airline: nil, origin: heliport, destination: kennedy)),
+                       "Downtown Manhattan Heliport to John F Kennedy International")
+    }
 }

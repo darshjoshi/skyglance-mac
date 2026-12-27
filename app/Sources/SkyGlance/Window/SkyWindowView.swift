@@ -14,6 +14,17 @@ struct SkyWindowView: View {
     private static let titleBar: CGFloat = 32
     private static let modelShape = CloudShapes.airliner(count: 3_200)
     private static let helicopterShape = CloudShapes.helicopter(count: 3_200)
+    private static let lightPlaneShape = CloudShapes.lightPlane(count: 3_200)
+    private static let businessJetShape = CloudShapes.businessJet(count: 3_200)
+
+    private static func shape(for build: Sighting.Build) -> CloudShape {
+        switch build {
+        case .rotorcraft: return helicopterShape
+        case .lightPlane: return lightPlaneShape
+        case .businessJet: return businessJetShape
+        case .airliner: return modelShape
+        }
+    }
 
     init(model: SkyModel, mode: SkyMode = .horizon) {
         self.model = model
@@ -174,7 +185,7 @@ struct SkyWindowView: View {
             let detail = model.detail?.hex == s.id ? model.detail : nil
             let photo = detail?.photo
             HStack(alignment: .top, spacing: 16) {
-                PointCloudView(shape: s.isRotorcraft ? Self.helicopterShape : Self.modelShape, colours: theme.modelColours,
+                PointCloudView(shape: Self.shape(for: s.build), colours: theme.modelColours,
                                spin: 0.16, tilt: 0.5, pointSize: 1.8)
                     .frame(width: photo == nil ? 236 : 200, height: photo == nil ? 204 : 173)
                     .accessibilityLabel("\(s.shortName), turning slowly")
@@ -364,6 +375,11 @@ extension SkyModel {
         if s.id == best?.sighting.id, let hidden = best?.obstruction {
             return (hidden.prefix(1).uppercased() + hidden.dropFirst(),
                     "Closest look: \(sub), \(LookWords.compass(s.bearingDegrees))")
+        }
+        // The same reason the facts below give, so the two never disagree.
+        if let hidden = conditions?.obstruction(of: s) {
+            return (hidden.prefix(1).uppercased() + hidden.dropFirst(),
+                    "\(sub), \(LookWords.compass(s.bearingDegrees))")
         }
         if !subject.isVisible {
             return ("Behind you, to the \(LookWords.compass(s.bearingDegrees))", sub)

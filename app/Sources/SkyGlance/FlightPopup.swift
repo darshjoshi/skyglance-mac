@@ -134,6 +134,8 @@ struct FlightPopupContent: Equatable {
     /// Why this one: "New type", "Rare".
     let tag: String?
     let isRotorcraft: Bool
+    /// The broad shape the points gather into.
+    var build: Sighting.Build = .airliner
     let isNight: Bool
     var photoURL: String?
     /// The photographer's credit, which the photo may not be shown without.

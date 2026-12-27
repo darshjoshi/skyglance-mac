@@ -151,11 +151,19 @@ struct SkyMapView: NSViewRepresentable {
         }
         // A plane picked on the dome can be far outside the opening view of the
         // map. Once per pick, widen the map to hold it and the spot together.
-        if selectedID != shownSelection {
+        // Not before the map has a size: a map that has just been made has none,
+        // and fitting anything into it then is lost at its first layout.
+        if selectedID != shownSelection, map.bounds.width > 1, map.window != nil {
             shownSelection = selectedID
             if let id = selectedID, let mark = marks[id], let spot,
                !map.visibleMapRect.contains(MKMapPoint(mark.coordinate)) {
-                map.showAnnotations([spot, mark], animated: true)
+                // With room round both: the headline and the buttons lie over the
+                // map's top, and a mark on the very edge is half a mark.
+                let a = MKMapPoint(spot.coordinate), b = MKMapPoint(mark.coordinate)
+                let both = MKMapRect(x: min(a.x, b.x), y: min(a.y, b.y),
+                                     width: max(abs(a.x - b.x), 1), height: max(abs(a.y - b.y), 1))
+                map.setVisibleMapRect(both, edgePadding: NSEdgeInsets(top: 110, left: 110, bottom: 70, right: 110),
+                                      animated: true)
             }
         }
     }

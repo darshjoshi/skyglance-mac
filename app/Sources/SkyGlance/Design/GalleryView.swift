@@ -14,6 +14,8 @@ struct GalleryView: View {
     static let shapes: [CloudShape] = [
         CloudShapes.stars(count: pointCount), CloudShapes.globe(count: pointCount),
         CloudShapes.dome(count: pointCount), CloudShapes.airliner(count: pointCount),
+        CloudShapes.lightPlane(count: pointCount), CloudShapes.businessJet(count: pointCount),
+        CloudShapes.helicopter(count: pointCount),
     ]
 
     @State private var time: SkyTheme.Time

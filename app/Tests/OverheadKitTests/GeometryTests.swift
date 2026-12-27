@@ -34,6 +34,23 @@ final class GeometryTests: XCTestCase {
         XCTAssertFalse(try plane("").isRotorcraft)
     }
 
+    func testTheBuildOfAnAircraftFollowsItsTypeThenItsWeightClass() throws {
+        func plane(_ extra: String) throws -> Sighting {
+            let json = "{\"hex\":\"abc123\",\"lat\":51.01,\"lon\":0,\"alt_baro\":900\(extra)}"
+            let aircraft = try JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))
+            return try XCTUnwrap(Sighting(aircraft: aircraft, observer: observer, sources: ["test"]))
+        }
+        XCTAssertEqual(try plane(",\"t\":\"P28A\"").build, .lightPlane)
+        XCTAssertEqual(try plane(",\"category\":\"A1\"").build, .lightPlane)
+        XCTAssertEqual(try plane(",\"t\":\"C56X\",\"category\":\"A1\"").build, .businessJet)
+        XCTAssertEqual(try plane(",\"t\":\"B407\",\"category\":\"A1\"").build, .rotorcraft)
+        XCTAssertEqual(try plane(",\"t\":\"B738\",\"category\":\"A3\"").build, .airliner)
+        XCTAssertEqual(try plane("").build, .airliner)
+        // No code is in two lists.
+        XCTAssertTrue(Sighting.businessJetTypes.isDisjoint(with: Sighting.lightPlaneTypes))
+        XCTAssertTrue(Sighting.rotorcraftTypes.isDisjoint(with: Sighting.businessJetTypes.union(Sighting.lightPlaneTypes)))
+    }
+
     func testElevationAt45Degrees() {
         // 1 km out, 1 km up (3280.84 ft)
         let s = sighting(northKm: 1, altitudeFeet: 3280.84)

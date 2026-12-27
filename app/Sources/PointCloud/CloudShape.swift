@@ -255,11 +255,97 @@ public enum CloudShapes {
         return CloudShape(name: "helicopter", points: points)
     }
 
+    /// A single-engined light aeroplane, nose towards +z: a short cabin under a
+    /// straight high wing, a propeller disc, fixed wheels and a plain tail. What
+    /// a flying school's Cessna or Piper looks like from the ground.
+    public static func lightPlane(count: Int, seed: UInt64 = 11) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        let length: Float = 1.25, radius: Float = 0.13, span: Float = 1.9
+        func girth(_ u: Float) -> Float {
+            if u < 0.12 { return 0.55 + 0.45 * (u / 0.12) }
+            if u > 0.45 { return max(0.2, 1 - (u - 0.45) / 0.55 * 0.8) }
+            return 1
+        }
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let part = g.next(), side: Float = g.next() < 0.5 ? 1 : -1
+            if part < 0.34 {                                         // fuselage
+                let u = g.next(), a = g.next(0, 2 * .pi), t = girth(u)
+                let glass = u > 0.16 && u < 0.42 && sin(a) > 0.1 && g.next() < 0.6
+                return SIMD4(radius * t * cos(a), radius * t * sin(a) + (1 - t) * radius * 0.4,
+                             length / 2 - u * length, (glass ? CloudTone.warm : CloudTone.base).rawValue)
+            } else if part < 0.72 {                                  // one straight wing on top
+                let u = g.next(), chord: Float = 0.3 * (1 - 0.25 * u), c = g.next()
+                let edge = c < 0.08 || c > 0.94 || u > 0.97
+                return SIMD4(side * u * span / 2, radius * 1.05 + u * 0.03,
+                             0.27 - c * chord, (edge ? CloudTone.bright : CloudTone.base).rawValue)
+            } else if part < 0.80 {                                  // tailplane
+                let u = g.next(), c = g.next()
+                return SIMD4(side * u * 0.34, radius * 0.25, -length / 2 + 0.17 - c * 0.15, CloudTone.base.rawValue)
+            } else if part < 0.87 {                                  // fin
+                let u = g.next(), c = g.next()
+                return SIMD4(0, radius * 0.3 + u * 0.3, -length / 2 + 0.2 - u * 0.1 - c * 0.17 * (1 - 0.5 * u),
+                             CloudTone.bright.rawValue)
+            } else if part < 0.94 {                                  // propeller, a disc at the nose
+                let a = g.next(0, 2 * .pi), r = 0.27 * g.next().squareRoot()
+                return SIMD4(r * cos(a), r * sin(a), length / 2 + 0.03,
+                             (r > 0.24 ? CloudTone.warm : CloudTone.bright).rawValue)
+            } else {                                                 // two main wheels on legs, and a nose wheel
+                let u = g.next()
+                if g.next() < 0.3 { return SIMD4(0, -radius - u * 0.16, length / 2 - 0.2, CloudTone.base.rawValue) }
+                return SIMD4(side * (0.08 + u * 0.16), -radius * 0.8 - u * 0.2, 0.08, CloudTone.base.rawValue)
+            }
+        }
+        return CloudShape(name: "light plane", points: points)
+    }
+
+    /// A business jet, nose towards +z: a slim body, a swept low wing with
+    /// upturned tips, an engine either side of the tail and the tailplane on top
+    /// of the fin.
+    public static func businessJet(count: Int, seed: UInt64 = 12) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        let length: Float = 1.8, radius: Float = 0.085, span: Float = 1.55
+        func girth(_ u: Float) -> Float {
+            if u < 0.16 { return (1 - pow(1 - u / 0.16, 2)).squareRoot() }
+            if u > 0.7 { return max(0.1, 1 - pow((u - 0.7) / 0.3, 1.4) * 0.9) }
+            return 1
+        }
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let part = g.next(), side: Float = g.next() < 0.5 ? 1 : -1
+            if part < 0.36 {                                         // fuselage
+                let u = g.next(), a = g.next(0, 2 * .pi), t = girth(u)
+                let window = abs(sin(a) - 0.25) < 0.2 && u > 0.2 && u < 0.6 && g.next() < 0.45
+                return SIMD4(radius * t * cos(a), radius * t * sin(a), length / 2 - u * length,
+                             (window ? CloudTone.warm : CloudTone.base).rawValue)
+            } else if part < 0.70 {                                  // wing, swept, with a winglet
+                let u = g.next().squareRoot(), chord = 0.3 * (1 - 0.7 * u), c = g.next()
+                if u > 0.94 {
+                    return SIMD4(side * span / 2, -radius * 0.5 + 0.06 + g.next() * 0.12,
+                                 0.1 - 0.42 - c * 0.08, CloudTone.bright.rawValue)
+                }
+                let edge = c < 0.08 || c > 0.94
+                return SIMD4(side * (radius * 0.7 + u * (span / 2 - radius * 0.7)), -radius * 0.5 + u * 0.06,
+                             0.1 - u * 0.42 - c * chord, (edge ? CloudTone.bright : CloudTone.base).rawValue)
+            } else if part < 0.82 {                                  // an engine either side of the tail
+                let u = g.next(), a = g.next(0, 2 * .pi)
+                return SIMD4(side * (radius + 0.075) + 0.055 * cos(a), radius * 0.5 + 0.055 * sin(a),
+                             -0.38 - u * 0.3, CloudTone.base.rawValue)
+            } else if part < 0.91 {                                  // fin, swept
+                let u = g.next(), c = g.next()
+                return SIMD4(0, radius * 0.6 + u * 0.36, -length / 2 + 0.3 - u * 0.24 - c * 0.2 * (1 - 0.4 * u),
+                             CloudTone.bright.rawValue)
+            } else {                                                 // tailplane, on top of the fin
+                let u = g.next(), c = g.next()
+                return SIMD4(side * u * 0.3, radius * 0.6 + 0.37, -length / 2 + 0.07 - u * 0.12 - c * 0.13 * (1 - 0.5 * u),
+                             CloudTone.base.rawValue)
+            }
+        }
+        return CloudShape(name: "business jet", points: points)
+    }
+
     /// A twin-engined airliner, nose towards +z, wings along x.
     ///
-    /// This is a stand-in drawn from proportions, enough to prove the cloud can
-    /// hold a recognisable aircraft. The per-type models from the design replace
-    /// it when the alert card is built.
+    /// Drawn from proportions, not from any one type. Anything that is not known
+    /// to be a helicopter, a light aeroplane or a business jet is drawn as this.
     public static func airliner(count: Int, seed: UInt64 = 3) -> CloudShape {
         var g = SeededGenerator(seed: seed)
         let length: Float = 1.9, radius: Float = 0.105, span: Float = 1.75

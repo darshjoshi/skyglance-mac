@@ -45,6 +45,18 @@ struct FlightCard: View {
     private static let stars = CloudShapes.stars(count: 4_200, seed: 11)
     private static let airliner = CloudShapes.airliner(count: 4_200)
     private static let helicopter = CloudShapes.helicopter(count: 4_200)
+    private static let lightPlane = CloudShapes.lightPlane(count: 4_200)
+    private static let businessJet = CloudShapes.businessJet(count: 4_200)
+
+    private var model: CloudShape {
+        if content.isRotorcraft { return Self.helicopter }
+        switch content.build {
+        case .rotorcraft: return Self.helicopter
+        case .lightPlane: return Self.lightPlane
+        case .businessJet: return Self.businessJet
+        case .airliner: return Self.airliner
+        }
+    }
 
     /// The points have gathered into the aircraft.
     @State private var hasFormed = false
@@ -85,7 +97,7 @@ struct FlightCard: View {
         ZStack {
             theme.skyGradient
             PointCloudView(shape: !hasFormed || showsPhoto ? Self.stars
-                               : content.isRotorcraft ? Self.helicopter : Self.airliner,
+                               : model,
                            colours: theme.modelColours, spin: 0.42, tilt: 0.42, travelTime: 1.5, pointSize: 2)
                 // Behind a photo the points are scenery, and step back.
                 .opacity(showsPhoto ? 0.4 : 1)

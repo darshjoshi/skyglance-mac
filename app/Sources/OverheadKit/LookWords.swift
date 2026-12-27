@@ -102,7 +102,11 @@ public enum LookWords {
         guard let route, let from = route.origin.flatMap(name), let to = route.destination.flatMap(name) else {
             return nil
         }
-        return "\(from) to \(to)"
+        guard from == to else { return "\(from) to \(to)" }
+        // "New York to New York" says nothing. Two fields in one city are told
+        // apart by their own names; one field twice is a flight that comes back.
+        if let a = route.origin?.name, let b = route.destination?.name, a != b { return "\(a) to \(b)" }
+        return "Round trip from \(from)"
     }
 
     private static func name(_ airport: AirportRef) -> String? {
