@@ -88,20 +88,29 @@ launch works the same on a Mac that is offline or behind a filter that blocks Ap
 
 An app you compiled is never quarantined, so this path needs no notarisation.
 
-Needs Xcode 15 or newer.
+Needs Xcode 26 or newer.
 
 ```bash
 git clone https://github.com/darshjoshi/skyglance-mac.git
 cd skyglance-mac/app
-./build-app.sh
-open build/SkyGlance.app
+xcodebuild -project SkyGlance.xcodeproj -scheme SkyGlance -configuration Release \
+    -derivedDataPath DerivedData build
+open DerivedData/Build/Products/Release/SkyGlance.app
 ```
 
-> `swift run SkyGlance` **does not work.** It produces a bare executable with no `Info.plist`, and
-> macOS refuses notifications to a process with no bundle identity. `build-app.sh` is the only
-> supported path — the app will tell you so rather than crashing.
+Or open `app/SkyGlance.xcodeproj` in Xcode and press Run.
 
-**Requires macOS 13 Ventura or newer.** Release builds are universal (Apple silicon and Intel).
+With no Apple developer account the app is signed ad-hoc. It runs, but two things stay off: *Use My
+Location*, which macOS only offers to an app signed by a developer, and the widget, which can only
+read what the app writes when both are signed by the same team. To sign as yourself, copy
+`app/Config/Local.xcconfig.example` to `app/Config/Local.xcconfig` and put your team identifier in it.
+
+> `swift run SkyGlance` **does not work.** It produces a bare executable with no `Info.plist`, and
+> macOS refuses notifications to a process with no bundle identity. The app will tell you so rather
+> than crashing. `./build-app.sh` still wraps the SwiftPM build in a bundle and is what the published
+> releases are made with, but it leaves out the widget and the bundled typefaces.
+
+**Requires macOS 26 or newer.** Release builds are universal (Apple silicon and Intel).
 
 ---
 
@@ -243,11 +252,23 @@ location somewhere isn't possible.
 
 ```bash
 cd app
-swift test              # 189 tests, fully offline and deterministic
-./build-app.sh debug    # fast single-architecture build
+swift test              # fully offline and deterministic
+xcodebuild -project SkyGlance.xcodeproj -scheme SkyGlance -derivedDataPath DerivedData build
 ```
 
 There are no external package dependencies and the build needs no network.
+
+The Xcode project is generated from `app/project.yml` by [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Change that file and run `xcodegen generate`, rather than editing the project in Xcode. A debug build
+has its own bundle identifier, so it keeps its own settings and logbook and runs beside an installed copy.
+
+The redesign's colours, typefaces and point cloud can be looked at on one page, with canned data:
+
+```bash
+APP=DerivedData/Build/Products/Debug/SkyGlance.app/Contents/MacOS/SkyGlance
+$APP --gallery
+$APP --gallery --gallery-time dusk --gallery-shape dome --gallery-shot gallery.png
+```
 
 A menu bar panel cannot be screenshotted on a sleeping or headless display, so the app can render
 itself offscreen:

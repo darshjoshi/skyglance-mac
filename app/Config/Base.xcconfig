@@ -1,0 +1,16 @@
+// Signing defaults that let anyone clone and build with no Apple account.
+//
+// With no team the app is signed ad-hoc: it runs, but it has no App Group, so
+// the widget stays on its placeholder, and "Use My Location" cannot work.
+//
+// To sign as yourself, copy Local.xcconfig.example to Local.xcconfig (which is
+// ignored by git) and put your team identifier in it.
+DEVELOPMENT_TEAM =
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+
+// The group the app and its extensions share. Prefixed with the team, which is
+// what lets macOS grant it without a provisioning profile.
+SKYGLANCE_APP_GROUP = $(DEVELOPMENT_TEAM).com.darshjoshi.skyglance
+
+#include? "Local.xcconfig"

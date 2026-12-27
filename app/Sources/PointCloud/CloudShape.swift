@@ -1,0 +1,147 @@
+import Foundation
+
+/// A shape made of points, ready to be drawn or to be travelled to.
+///
+/// Every shape for one view has the same number of points, because a morph moves
+/// point `i` of one shape to point `i` of the next. `w` carries which of the four
+/// palette colours a point takes, as 0, 1, 2 or 3.
+public struct CloudShape: Sendable, Equatable {
+    public let name: String
+    public let points: [SIMD4<Float>]
+
+    public init(name: String, points: [SIMD4<Float>]) {
+        self.name = name
+        self.points = points
+    }
+
+    public var count: Int { points.count }
+
+    /// The furthest any point sits from the centre. Shapes are built to fit a unit
+    /// sphere, so one camera frames them all.
+    public var radius: Float {
+        points.reduce(0) { max($0, ($1.x * $1.x + $1.y * $1.y + $1.z * $1.z).squareRoot()) }
+    }
+}
+
+/// Which palette colour a point takes.
+public enum CloudTone: Float, Sendable {
+    /// The body of a shape.
+    case base = 0
+    /// Edges and outlines, drawn brighter.
+    case bright = 1
+    /// Warm detail, such as lit windows.
+    case warm = 2
+    /// The amber that marks the one thing worth looking at.
+    case accent = 3
+}
+
+/// The same numbers on every run and every Mac, so a shape looks the same each
+/// time it appears and a test can pin it down.
+struct SeededGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed &+ 0x9E37_79B9_7F4A_7C15 }
+
+    mutating func next() -> Float {
+        state = state &+ 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        z = z ^ (z >> 31)
+        return Float(z >> 40) / Float(1 << 24)
+    }
+
+    /// Between `low` and `high`.
+    mutating func next(_ low: Float, _ high: Float) -> Float { low + (high - low) * next() }
+}
+
+public enum CloudShapes {
+    /// A scatter with no form, for a view that has nothing to show yet.
+    public static func stars(count: Int, seed: UInt64 = 1) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let x = g.next(-1.6, 1.6), y = g.next(-0.9, 0.9), z = g.next(-0.9, 0.9)
+            return SIMD4(x, y, z, g.next() > 0.93 ? CloudTone.bright.rawValue : CloudTone.base.rawValue)
+        }
+        return CloudShape(name: "stars", points: points)
+    }
+
+    /// An evenly covered sphere.
+    public static func globe(count: Int) -> CloudShape {
+        let golden = Float.pi * (3 - Float(5).squareRoot())
+        let points = (0..<count).map { i -> SIMD4<Float> in
+            let y = 1 - (2 * Float(i) + 1) / Float(count)
+            let r = (1 - y * y).squareRoot(), lon = Float(i) * golden
+            return SIMD4(r * cos(lon), y, r * sin(lon), CloudTone.base.rawValue)
+        }
+        return CloudShape(name: "globe", points: points)
+    }
+
+    /// The sky as seen from one spot: a hemisphere drawn as rings of elevation and
+    /// spokes of bearing, with the horizon ring brightest.
+    public static func dome(count: Int, seed: UInt64 = 2) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        let rings: [Float] = [0, 15, 30, 45, 60, 75]
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let pick = g.next()
+            var elevation: Float, bearing = g.next(0, 2 * .pi), tone = CloudTone.base
+            if pick < 0.22 {                       // the horizon
+                elevation = 0; tone = .bright
+            } else if pick < 0.62 {                // rings of elevation
+                elevation = rings[1 + Int(g.next() * 4.999)] * .pi / 180
+            } else if pick < 0.9 {                 // sixteen compass spokes
+                bearing = Float(Int(g.next() * 15.999)) / 16 * 2 * .pi
+                elevation = g.next(0, .pi / 2)
+            } else {                               // a faint fill between them
+                elevation = asin(g.next())
+            }
+            let r = cos(elevation)
+            return SIMD4(r * sin(bearing), sin(elevation) - 0.35, r * cos(bearing), tone.rawValue)
+        }
+        return CloudShape(name: "dome", points: points)
+    }
+
+    /// A twin-engined airliner, nose towards +z, wings along x.
+    ///
+    /// This is a stand-in drawn from proportions, enough to prove the cloud can
+    /// hold a recognisable aircraft. The per-type models from the design replace
+    /// it when the alert card is built.
+    public static func airliner(count: Int, seed: UInt64 = 3) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        let length: Float = 1.9, radius: Float = 0.105, span: Float = 1.75
+        /// How thick the fuselage is at `u`, 0 at the nose and 1 at the tail.
+        func girth(_ u: Float) -> Float {
+            if u < 0.1 { return (1 - pow(1 - u / 0.1, 2)).squareRoot() }
+            if u > 0.72 { return max(0.12, 1 - pow((u - 0.72) / 0.28, 1.6) * 0.88) }
+            return 1
+        }
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let part = g.next(), side: Float = g.next() < 0.5 ? 1 : -1
+            if part < 0.40 {                                         // fuselage
+                let u = g.next(), a = g.next(0, 2 * .pi), t = girth(u)
+                let lift = u > 0.72 ? pow((u - 0.72) / 0.28, 1.5) * radius * 0.7 : 0
+                // A row of points along each side reads as windows.
+                let window = abs(sin(a)) < 0.25 && u > 0.12 && u < 0.7 && g.next() < 0.5
+                return SIMD4(radius * t * cos(a), radius * t * sin(a) + lift, length / 2 - u * length,
+                             (window ? CloudTone.warm : CloudTone.base).rawValue)
+            } else if part < 0.78 {                                  // wings, swept back
+                let u = g.next().squareRoot(), chord = 0.34 * (1 - 0.68 * u), c = g.next()
+                let edge = c < 0.08 || c > 0.94 || u > 0.97
+                return SIMD4(side * (radius * 0.8 + u * (span / 2 - radius * 0.8)), -radius * 0.45 + u * 0.07,
+                             0.22 - u * 0.5 - c * chord, (edge ? CloudTone.bright : CloudTone.base).rawValue)
+            } else if part < 0.86 {                                  // tailplane
+                let u = g.next(), c = g.next()
+                return SIMD4(side * u * 0.36, radius * 0.5 + u * 0.03,
+                             -length / 2 + 0.2 - u * 0.16 - c * 0.15 * (1 - 0.5 * u), CloudTone.base.rawValue)
+            } else if part < 0.93 {                                  // fin
+                let u = g.next(), c = g.next()
+                return SIMD4(0, radius * 0.7 + u * 0.33,
+                             -length / 2 + 0.27 - u * 0.22 - c * 0.22 * (1 - 0.55 * u), CloudTone.bright.rawValue)
+            } else {                                                 // one engine under each wing
+                let u = g.next(), a = g.next(0, 2 * .pi)
+                return SIMD4(side * 0.3 + 0.058 * cos(a), -radius * 1.15 + 0.058 * sin(a),
+                             0.2 - u * 0.24, CloudTone.base.rawValue)
+            }
+        }
+        return CloudShape(name: "airliner", points: points)
+    }
+}

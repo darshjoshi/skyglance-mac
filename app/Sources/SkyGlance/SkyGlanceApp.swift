@@ -36,6 +36,11 @@ final class AgentDelegate: NSObject, NSApplicationDelegate {
             && launch?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue
                 == OSType(keyAELaunchedAsLogInItem)
 
+        if CommandLine.arguments.contains("--gallery") {
+            Task { @MainActor in Self.showGallery() }
+            return
+        }
+
         // `SkyGlance --render <path>` draws the panel offscreen and exits. A
         // menu-bar panel can't be screenshotted on a headless or sleeping
         // display, so this is the only way to actually look at the UI.
@@ -101,6 +106,48 @@ final class AgentDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// `--gallery` opens the design gallery: the redesign's colours, type and point
+    /// cloud on one page with canned data. `--gallery-shot <path>` saves a picture
+    /// of it and quits, after `--gallery-wait <seconds>` (three by default), which
+    /// is how the look gets checked from a script. A Metal view is not drawn by
+    /// `ImageRenderer` or `cacheDisplay`, so the picture is taken of the real
+    /// window, by window number, which needs no screen recording permission.
+    private static var galleryWindow: NSWindow?
+
+    @MainActor
+    private static func showGallery() {
+        let args = CommandLine.arguments
+        func value(after flag: String) -> String? {
+            args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+        }
+        let time = value(after: "--gallery-time").flatMap(SkyTheme.Time.init(rawValue:)) ?? .night
+        let gallery = GalleryView(time: time, shapeName: value(after: "--gallery-shape") ?? "airliner",
+                                  spins: !args.contains("--gallery-still"))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1180, height: 760),
+                              styleMask: [.titled, .closable, .miniaturizable],
+                              backing: .buffered, defer: false)
+        window.title = "SkyGlance Design Gallery"
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: gallery)
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        galleryWindow = window
+
+        guard let path = value(after: "--gallery-shot") else { return }
+        let wait = value(after: "--gallery-wait").flatMap(Double.init) ?? 3
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            let capture = Process()
+            capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            capture.arguments = ["-x", "-o", "-l", "\(window.windowNumber)", path]
+            try? capture.run()
+            capture.waitUntilExit()
+            print("gallery saved to \(path)")
+            exit(capture.terminationStatus)
+        }
+    }
+
     /// `--render <path> --render-logbook` draws the logbook window instead of the panel.
     /// ImageRenderer leaves out tables, so this one is laid out in a real, unshown window.
     @MainActor
@@ -151,9 +198,11 @@ enum Entry {
     /// happily runs both. The result is two identical menu bar items, two poll
     /// loops, and double the load on volunteer-run feeds.
     ///
-    /// `--render` deliberately spawns a second process, so it is exempt.
+    /// `--render` deliberately spawns a second process, so it is exempt, and
+    /// `--gallery` shows canned data and never polls.
     private static func anotherCopyIsRunning() -> Bool {
         guard !CommandLine.arguments.contains("--render"),
+              !CommandLine.arguments.contains("--gallery"),
               let id = Bundle.main.bundleIdentifier else { return false }
         let mine = ProcessInfo.processInfo.processIdentifier
         let others = NSRunningApplication.runningApplications(withBundleIdentifier: id)
@@ -202,7 +251,9 @@ struct SkyGlanceApp: App {
                 .task {
                     model.refreshNotificationPermission()
                     AgentDelegate.showWindow = { showWindow() }
-                    if !Self.setupSeed.isEmpty {
+                    if CommandLine.arguments.contains("--gallery") {
+                        // The gallery is the only window this run is for.
+                    } else if !Self.setupSeed.isEmpty {
                         openWindow(id: Self.setupWindowID)
                     } else if !model.isConfigured || Self.opensWindowAtLaunch {
                         showWindow()

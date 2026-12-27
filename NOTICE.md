@@ -29,6 +29,13 @@ or redistribute it, they apply to you too.
   adsb.lol, so publishing one carries their terms: credit both, and keep it non-commercial. The
   export dialog says so.
 
+## Typefaces
+
+The app bundles [Instrument Serif](https://github.com/Instrument/instrument-serif) and
+[Instrument Sans](https://github.com/Instrument/instrument-sans), both under the
+[SIL Open Font License 1.1](https://openfontlicense.org). The licence texts ship beside the font
+files in `app/Resources/Fonts/`.
+
 ## If you fork this
 
 None of these services require an API key for what this app does. adsb.lol allows 500 requests a day

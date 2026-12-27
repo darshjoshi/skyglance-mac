@@ -1,0 +1,124 @@
+# The Xcode project is generated from this file: `xcodegen generate` in app/.
+# Edit this, not SkyGlance.xcodeproj, which is committed only so that cloning and
+# opening works without XcodeGen installed.
+#
+# Package.swift still builds and tests the same sources (`swift test`). Xcode is
+# what produces the app, because a widget is an app extension with its own bundle
+# and entitlements, and SwiftPM cannot make one.
+name: SkyGlance
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.4.0"
+    CURRENT_PROJECT_VERSION: "400"
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+  configs:
+    # A debug build is a different app as far as macOS is concerned: its own
+    # settings, its own logbook, and it can run beside an installed SkyGlance,
+    # which refuses to start a second copy of itself.
+    Debug:
+      SKYGLANCE_BUNDLE_ID: com.darshjoshi.skyglance.dev
+    Release:
+      SKYGLANCE_BUNDLE_ID: com.darshjoshi.skyglance
+packages:
+  SkyGlancePackage:
+    path: .
+targets:
+  SkyGlanceApp:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources/SkyGlance
+      - path: Resources/Fonts
+        type: folder
+        buildPhase: resources
+      - path: AppIcon.icns
+        buildPhase: resources
+    dependencies:
+      - package: SkyGlancePackage
+        product: OverheadKit
+      - package: SkyGlancePackage
+        product: PointCloud
+      - target: SkyGlanceWidget
+    settings:
+      base:
+        PRODUCT_NAME: SkyGlance
+        PRODUCT_BUNDLE_IDENTIFIER: $(SKYGLANCE_BUNDLE_ID)
+    info:
+      path: Config/App-Info.plist
+      properties:
+        CFBundleDisplayName: SkyGlance
+        CFBundleIconFile: AppIcon
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        LSApplicationCategoryType: public.app-category.travel
+        # False although this is a menu bar app. With it true, macOS never
+        # registers the app with Location Services and "Use My Location" shows no
+        # prompt at all. AgentDelegate sets the accessory policy at launch instead.
+        LSUIElement: false
+        NSLocationWhenInUseUsageDescription: SkyGlance uses your location once, to work out which aircraft are overhead. Your exact position stays on this Mac; only a position rounded to about a kilometre is sent to the flight feeds.
+        NSHumanReadableCopyright: Free ADS-B data from adsb.fi and adsb.lol (ODbL)
+        ATSApplicationFontsPath: Fonts
+        SkyGlanceAppGroup: $(SKYGLANCE_APP_GROUP)
+    entitlements:
+      path: Config/App.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - $(SKYGLANCE_APP_GROUP)
+  SkyGlanceWidget:
+    type: app-extension
+    platform: macOS
+    sources:
+      - path: Sources/SkyGlanceWidget
+      # The tokens only. The widget draws with the app's colours and typefaces
+      # and wants nothing else from it.
+      - path: Sources/SkyGlance/Design/Theme.swift
+      - path: Resources/Fonts
+        type: folder
+        buildPhase: resources
+    dependencies:
+      - package: SkyGlancePackage
+        product: OverheadKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(SKYGLANCE_BUNDLE_ID).widget
+        SKIP_INSTALL: YES
+    info:
+      path: Config/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: SkyGlance
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ATSApplicationFontsPath: Fonts
+        SkyGlanceAppGroup: $(SKYGLANCE_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Config/Widget.entitlements
+      properties:
+        # An app extension has to be sandboxed. All it does is read one file.
+        com.apple.security.app-sandbox: true
+        com.apple.security.application-groups:
+          - $(SKYGLANCE_APP_GROUP)
+schemes:
+  SkyGlance:
+    build:
+      targets:
+        SkyGlanceApp: all
+    run:
+      config: Debug
+    archive:
+      config: Release

@@ -3,6 +3,7 @@ import OverheadKit
 import ServiceManagement
 import SwiftUI
 import UserNotifications
+import WidgetKit
 
 /// A sighting paired with whether you could actually look at it. Out-of-arc
 /// aircraft are kept — losing them costs situational awareness — but they are
@@ -169,6 +170,8 @@ final class SkyModel: ObservableObject {
     private static let historyLength = 60
     /// Set only by `--render --at`; never persisted.
     private var previewCoordinate: Coordinate?
+    /// What the widget was last given, to tell a real change from a new timestamp.
+    private var lastShared: SharedSnapshot?
     /// A hard bound on dome glyphs. New York peaks around 60 within 60 nm; this
     /// exists so a feed anomaly cannot make the panel crawl.
     private static let maximumDomeGlyphs = 90
@@ -464,7 +467,9 @@ final class SkyModel: ObservableObject {
         pollTask?.cancel()
         // Nothing to poll until we know where the user is. Polling a guessed
         // location would fill the panel with a stranger's sky.
-        guard let coordinate = observer else {
+        // The design gallery shows canned data. Polling behind it would spend the
+        // feeds' allowance on a window that never shows the result.
+        guard let coordinate = observer, !CommandLine.arguments.contains("--gallery") else {
             pollTask = nil
             return
         }
@@ -489,6 +494,9 @@ final class SkyModel: ObservableObject {
     func refreshNow() { restart() }
 
     private func apply(_ state: SkyState, conditions: SkyConditions?) {
+        // After everything below has settled, including the early return for a
+        // stale sky, which has to reach the widget as "nothing to point at".
+        defer { shareWithWidgets() }
         let profile = viewingProfile
         let now = Date()
         let mark = { [self] (s: Sighting) -> Observed in
@@ -547,6 +555,22 @@ final class SkyModel: ObservableObject {
                                keeping: best?.sighting.id, isNewType: isNewType)
         // A preview is somebody else's sky, and must not interrupt anyone about it.
         if previewCoordinate == nil, !Self.isRendering { considerAlerting(visible) }
+    }
+
+    /// Hand the widget and the Control Center control what they show. They never
+    /// fetch for themselves; see `SharedSnapshot`.
+    private func shareWithWidgets() {
+        // A preview or an offscreen render is somebody else's sky.
+        guard previewCoordinate == nil, !Self.isRendering,
+              let folder = SharedSnapshot.sharedFolder() else { return }
+        let snapshot = SharedSnapshot(capturedAt: lastUpdate ?? Date(), aircraftInRange: totalCount,
+                                      best: best.map(SharedSnapshot.Best.init))
+        let changed = !snapshot.showsTheSame(as: lastShared)
+        lastShared = snapshot
+        // Written on every poll so its age stays honest, but the widget is only
+        // asked to redraw when what it shows would differ.
+        do { try snapshot.write(to: folder) } catch { return }
+        if changed { WidgetCenter.shared.reloadAllTimelines() }
     }
 
     /// Without weather there is no telling whether an aircraft could be seen, and the
