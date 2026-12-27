@@ -5,6 +5,16 @@ final class GeometryTests: XCTestCase {
     let observer = Coordinate(latitude: 51.0, longitude: 0.0)
     let kmPerDegreeLatitude = 111.195
 
+    func testAircraftAreLevelInTheHorizonView() {
+        // Due north of the observer, whatever way it flies it is drawn level.
+        XCTAssertEqual(sighting(northKm: 10, altitudeFeet: 5000, trackDegrees: 90).horizonHeadingDegrees, 90)
+        XCTAssertEqual(sighting(northKm: 10, altitudeFeet: 5000, trackDegrees: 270).horizonHeadingDegrees, 270)
+        // Coming almost straight at the observer used to point it at the ground.
+        XCTAssertEqual(sighting(northKm: 10, altitudeFeet: 5000, trackDegrees: 170).horizonHeadingDegrees, 90)
+        XCTAssertEqual(sighting(northKm: 10, altitudeFeet: 5000, trackDegrees: 200).horizonHeadingDegrees, 270)
+        XCTAssertNil(sighting(northKm: 10, altitudeFeet: 5000).horizonHeadingDegrees)
+    }
+
     func testAMadeUpAddressIsNotWrittenBesideAnAircraft() throws {
         func label(_ json: String) throws -> String {
             let aircraft = try JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))

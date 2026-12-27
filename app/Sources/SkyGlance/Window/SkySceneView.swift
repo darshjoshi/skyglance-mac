@@ -121,7 +121,8 @@ struct SkyLayout {
 
     /// Which way the outline points on screen, in degrees clockwise from up.
     func heading(of s: Sighting, mode: SkyMode) -> Double {
-        guard let track = s.trackDegrees else { return 0 }
+        // With no track reported it is still drawn level out at the horizon, not nose up.
+        guard let track = s.trackDegrees else { return mode == .horizon ? 90 : 0 }
         switch mode {
         case .map:
             return track
@@ -129,10 +130,7 @@ struct SkyLayout {
             // Seen from the south looking north, so north is up the screen.
             return track
         case .horizon:
-            // Facing the aircraft: across the view is left or right, and away
-            // from you is up. Flying straight away barely moves it, so that part counts less.
-            let relative = (track - s.bearingDegrees) * .pi / 180
-            return atan2(sin(relative), 0.4 * cos(relative)) * 180 / .pi
+            return s.horizonHeadingDegrees ?? 90
         }
     }
 }

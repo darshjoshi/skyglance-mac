@@ -161,6 +161,20 @@ public struct Sighting: Identifiable, Sendable {
 }
 
 extension Sighting {
+    /// Which way its outline points in a view that looks out at the horizon, in
+    /// degrees clockwise from up the screen: level, nose to the right or to the left,
+    /// whichever way it is crossing the sky from where you stand.
+    ///
+    /// It used to turn with the compass track, so one flying toward you pointed
+    /// down the screen and looked as if it were diving at the rooftops. Seen from
+    /// the side an aircraft is level whichever way it is going.
+    public var horizonHeadingDegrees: Double? {
+        guard let trackDegrees else { return nil }
+        return sin((trackDegrees - bearingDegrees) * .pi / 180) >= 0 ? 90 : 270
+    }
+}
+
+extension Sighting {
     /// - Parameter heightCorrectionFeet: added to a reported altitude to give the height above
     ///   the observer. See `SkyConditions.heightCorrectionFeet`.
     public init?(aircraft a: Aircraft, observer: Coordinate, sources: [String],
