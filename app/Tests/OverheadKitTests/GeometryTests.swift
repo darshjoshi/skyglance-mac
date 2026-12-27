@@ -40,15 +40,24 @@ final class GeometryTests: XCTestCase {
             let aircraft = try JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))
             return try XCTUnwrap(Sighting(aircraft: aircraft, observer: observer, sources: ["test"]))
         }
-        XCTAssertEqual(try plane(",\"t\":\"P28A\"").build, .lightPlane)
-        XCTAssertEqual(try plane(",\"category\":\"A1\"").build, .lightPlane)
+        // A Piper Cherokee has its wing underneath and a Cessna 172 has it on top.
+        XCTAssertEqual(try plane(",\"t\":\"P28A\",\"category\":\"A1\"").build, .lowWingPlane)
+        XCTAssertEqual(try plane(",\"t\":\"SR22\"").build, .lowWingPlane)
+        XCTAssertEqual(try plane(",\"t\":\"C172\"").build, .highWingPlane)
+        XCTAssertEqual(try plane(",\"category\":\"A1\"").build, .highWingPlane)
         XCTAssertEqual(try plane(",\"t\":\"C56X\",\"category\":\"A1\"").build, .businessJet)
         XCTAssertEqual(try plane(",\"t\":\"B407\",\"category\":\"A1\"").build, .rotorcraft)
         XCTAssertEqual(try plane(",\"t\":\"B738\",\"category\":\"A3\"").build, .airliner)
         XCTAssertEqual(try plane("").build, .airliner)
         // No code is in two lists.
-        XCTAssertTrue(Sighting.businessJetTypes.isDisjoint(with: Sighting.lightPlaneTypes))
-        XCTAssertTrue(Sighting.rotorcraftTypes.isDisjoint(with: Sighting.businessJetTypes.union(Sighting.lightPlaneTypes)))
+        let lists = [Sighting.businessJetTypes, Sighting.lowWingTypes, Sighting.highWingTypes, Sighting.rotorcraftTypes]
+        XCTAssertEqual(lists.reduce(0) { $0 + $1.count }, lists.reduce(Set<String>()) { $0.union($1) }.count)
+    }
+
+    func testATestOutageIsOffUnlessAsked() {
+        XCTAssertNil(OutageProtocol.span(from: nil))
+        XCTAssertNil(OutageProtocol.span(from: "soon"))
+        XCTAssertEqual(OutageProtocol.span(from: "20-80"), 20...80)
     }
 
     func testElevationAt45Degrees() {

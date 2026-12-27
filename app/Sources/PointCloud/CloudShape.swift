@@ -258,7 +258,10 @@ public enum CloudShapes {
     /// A single-engined light aeroplane, nose towards +z: a short cabin under a
     /// straight high wing, a propeller disc, fixed wheels and a plain tail. What
     /// a flying school's Cessna or Piper looks like from the ground.
-    public static func lightPlane(count: Int, seed: UInt64 = 11) -> CloudShape {
+    ///
+    /// - Parameter lowWing: the wing under the cabin, as on a Piper Cherokee or
+    ///   a Cirrus, with the tips raised a little. Otherwise on top, as on a Cessna.
+    public static func lightPlane(count: Int, lowWing: Bool = false, seed: UInt64 = 11) -> CloudShape {
         var g = SeededGenerator(seed: seed)
         let length: Float = 1.25, radius: Float = 0.13, span: Float = 1.9
         func girth(_ u: Float) -> Float {
@@ -276,8 +279,9 @@ public enum CloudShapes {
             } else if part < 0.72 {                                  // one straight wing on top
                 let u = g.next(), chord: Float = 0.3 * (1 - 0.25 * u), c = g.next()
                 let edge = c < 0.08 || c > 0.94 || u > 0.97
-                return SIMD4(side * u * span / 2, radius * 1.05 + u * 0.03,
-                             0.27 - c * chord, (edge ? CloudTone.bright : CloudTone.base).rawValue)
+                let height = lowWing ? -radius * 0.8 + u * 0.1 : radius * 1.05 + u * 0.03
+                return SIMD4(side * u * span / 2, height,
+                             (lowWing ? 0.2 : 0.27) - c * chord, (edge ? CloudTone.bright : CloudTone.base).rawValue)
             } else if part < 0.80 {                                  // tailplane
                 let u = g.next(), c = g.next()
                 return SIMD4(side * u * 0.34, radius * 0.25, -length / 2 + 0.17 - c * 0.15, CloudTone.base.rawValue)
@@ -295,7 +299,7 @@ public enum CloudShapes {
                 return SIMD4(side * (0.08 + u * 0.16), -radius * 0.8 - u * 0.2, 0.08, CloudTone.base.rawValue)
             }
         }
-        return CloudShape(name: "light plane", points: points)
+        return CloudShape(name: lowWing ? "low-wing plane" : "light plane", points: points)
     }
 
     /// A business jet, nose towards +z: a slim body, a swept low wing with

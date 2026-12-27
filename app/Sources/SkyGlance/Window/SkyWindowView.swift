@@ -14,13 +14,15 @@ struct SkyWindowView: View {
     private static let titleBar: CGFloat = 32
     private static let modelShape = CloudShapes.airliner(count: 3_200)
     private static let helicopterShape = CloudShapes.helicopter(count: 3_200)
-    private static let lightPlaneShape = CloudShapes.lightPlane(count: 3_200)
+    private static let highWingShape = CloudShapes.lightPlane(count: 3_200)
+    private static let lowWingShape = CloudShapes.lightPlane(count: 3_200, lowWing: true)
     private static let businessJetShape = CloudShapes.businessJet(count: 3_200)
 
     private static func shape(for build: Sighting.Build) -> CloudShape {
         switch build {
         case .rotorcraft: return helicopterShape
-        case .lightPlane: return lightPlaneShape
+        case .highWingPlane: return highWingShape
+        case .lowWingPlane: return lowWingShape
         case .businessJet: return businessJetShape
         case .airliner: return modelShape
         }
@@ -359,7 +361,15 @@ extension SkyModel {
     /// The headline and the line under it, for the window and the panel alike.
     func headlineWords(for subject: Observed?) -> (head: String, sub: String) {
         if let error, domeContents.isEmpty {
-            return ("No live positions", error)
+            // The feed client's own words are for a log, not a headline.
+            return ("No live positions", error == "all sources unavailable"
+                ? "The position feeds are not answering. SkyGlance keeps trying." : error)
+        }
+        // Positions kept from before the feeds went quiet. Pointing at one of
+        // them would point at where a plane was.
+        if isStale {
+            let since = lastUpdate.map { " What is drawn is from \($0.formatted(date: .omitted, time: .shortened))." } ?? ""
+            return ("No live positions", "The position feeds are not answering. SkyGlance keeps trying." + since)
         }
         guard let subject else {
             let count = totalCount

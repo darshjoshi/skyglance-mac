@@ -183,7 +183,7 @@ public actor FeedClient {
          now: @escaping @Sendable () -> Date) {
         configuration.timeoutIntervalForRequest = 6
         configuration.waitsForConnectivity = false
-        self.session = URLSession(configuration: configuration)
+        self.session = URLSession(configuration: configuration.allowingTestOutage())
         self.userAgent = userAgent
         self.now = now
         for source in FeedSource.all { health[source.name] = SourceHealth() }

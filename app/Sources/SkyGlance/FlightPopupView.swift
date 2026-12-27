@@ -45,14 +45,16 @@ struct FlightCard: View {
     private static let stars = CloudShapes.stars(count: 4_200, seed: 11)
     private static let airliner = CloudShapes.airliner(count: 4_200)
     private static let helicopter = CloudShapes.helicopter(count: 4_200)
-    private static let lightPlane = CloudShapes.lightPlane(count: 4_200)
+    private static let highWing = CloudShapes.lightPlane(count: 4_200)
+    private static let lowWing = CloudShapes.lightPlane(count: 4_200, lowWing: true)
     private static let businessJet = CloudShapes.businessJet(count: 4_200)
 
     private var model: CloudShape {
         if content.isRotorcraft { return Self.helicopter }
         switch content.build {
         case .rotorcraft: return Self.helicopter
-        case .lightPlane: return Self.lightPlane
+        case .highWingPlane: return Self.highWing
+        case .lowWingPlane: return Self.lowWing
         case .businessJet: return Self.businessJet
         case .airliner: return Self.airliner
         }

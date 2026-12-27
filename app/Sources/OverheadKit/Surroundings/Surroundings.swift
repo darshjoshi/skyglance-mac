@@ -202,7 +202,7 @@ public actor SurroundingsClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 30
         configuration.httpMaximumConnectionsPerHost = 6
-        session = URLSession(configuration: configuration)
+        session = URLSession(configuration: configuration.allowingTestOutage())
         self.folder = folder
     }
 
