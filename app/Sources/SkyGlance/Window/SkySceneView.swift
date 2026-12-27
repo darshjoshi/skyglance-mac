@@ -70,7 +70,8 @@ struct SkyLayout {
     /// that is where most aircraft are.
     func horizonY(elevation: Double) -> CGFloat {
         let lift = pow(max(0, elevation) / 60, 0.8)
-        return max(40, ground - CGFloat(lift) * (ground - top))
+        // Nothing goes higher than just under the window's buttons.
+        return max(min(top, 76), ground - CGFloat(lift) * (ground - top))
     }
 
     /// The bearing under a place across the horizon view; the opposite of `horizonX`.

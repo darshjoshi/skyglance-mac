@@ -244,6 +244,7 @@ struct SkyGlanceApp: App {
             // .window style defers until first click), so it is the only reliable
             // place to notice that setup has never been done.
             Text("✈ \(model.menuBarText)")
+                .onChange(of: model.lastUpdate) { WindowShot.cardIfAsked(model) }
                 .onReceive(NotificationCenter.default.publisher(
                     for: NSApplication.willTerminateNotification)) { _ in
                     model.closeOpenPasses()

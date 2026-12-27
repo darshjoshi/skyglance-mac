@@ -439,7 +439,7 @@ enum WindowShot {
 
     /// Called once the model exists: moves it if asked, and shows the panel if asked.
     @MainActor static func prepare(_ model: SkyModel) {
-        guard value(after: "--window-shot") != nil, !started else { return }
+        guard value(after: "--window-shot") != nil || value(after: "--card-shot") != nil, !started else { return }
         started = true
         if let place = value(after: "--at"), case .success(let coordinate) = LocationInput.parse(place) {
             model.previewOnly(at: coordinate)
@@ -457,6 +457,26 @@ enum WindowShot {
             take(titled: "SkyGlance Panel")
         } else if CommandLine.arguments.contains("--onboarding") {
             take(titled: "Welcome to SkyGlance")
+        }
+    }
+
+    private static var cardShown = false
+
+    /// `--card-shot out.png [--at "lat,lon"] [--card-wait s]` shows the alert card
+    /// for the best aircraft there is and takes a picture of it.
+    @MainActor static func cardIfAsked(_ model: SkyModel) {
+        guard let path = value(after: "--card-shot"), !cardShown, model.previewCard() else { return }
+        cardShown = true
+        let wait = value(after: "--card-wait").flatMap(Double.init) ?? 7
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+            if let number = model.popups.windowNumber {
+                let capture = Process()
+                capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+                capture.arguments = ["-x", "-o", "-l", String(number), path]
+                try? capture.run()
+                capture.waitUntilExit()
+            }
+            NSApp.terminate(nil)
         }
     }
 

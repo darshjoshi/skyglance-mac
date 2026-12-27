@@ -55,6 +55,49 @@ public enum LookWords {
         return kept.count >= 3 ? kept : description
     }
 
+    /// A name for a type code, for the feeds that send the code alone: "A21N" is
+    /// what a controller types, not what anyone calls the aircraft. Only the
+    /// types met most often; anything else keeps its code.
+    public static func typeName(code: String) -> String? {
+        commonTypes[code.uppercased()]
+    }
+
+    static let commonTypes: [String: String] = [
+        "A19N": "A319neo", "A20N": "A320neo", "A21N": "A321neo", "A318": "A318", "A319": "A319",
+        "A320": "A320", "A321": "A321", "A332": "A330-200", "A333": "A330-300", "A338": "A330-800",
+        "A339": "A330-900", "A342": "A340-200", "A343": "A340-300", "A345": "A340-500", "A346": "A340-600",
+        "A359": "A350-900", "A35K": "A350-1000", "A388": "A380", "BCS1": "A220-100", "BCS3": "A220-300",
+        "B37M": "737 MAX 7", "B38M": "737 MAX 8", "B39M": "737 MAX 9", "B3XM": "737 MAX 10",
+        "B712": "717", "B732": "737-200", "B733": "737-300", "B734": "737-400", "B735": "737-500",
+        "B736": "737-600", "B737": "737-700", "B738": "737-800", "B739": "737-900",
+        "B744": "747-400", "B748": "747-8", "B752": "757-200", "B753": "757-300",
+        "B762": "767-200", "B763": "767-300", "B764": "767-400",
+        "B772": "777-200", "B77L": "777-200LR", "B773": "777-300", "B77W": "777-300ER",
+        "B788": "787-8 Dreamliner", "B789": "787-9 Dreamliner", "B78X": "787-10 Dreamliner",
+        "E135": "ERJ-135", "E145": "ERJ-145", "E170": "E170", "E75L": "E175", "E75S": "E175",
+        "E190": "E190", "E195": "E195", "E290": "E190-E2", "E295": "E195-E2",
+        "CRJ2": "CRJ-200", "CRJ7": "CRJ-700", "CRJ9": "CRJ-900", "CRJX": "CRJ-1000",
+        "AT43": "ATR 42", "AT45": "ATR 42", "AT46": "ATR 42", "AT72": "ATR 72", "AT75": "ATR 72",
+        "AT76": "ATR 72", "DH8A": "Dash 8-100", "DH8B": "Dash 8-200", "DH8C": "Dash 8-300",
+        "DH8D": "Dash 8-400", "MD11": "MD-11", "A306": "A300-600", "A30B": "A300", "A310": "A310",
+        "C172": "Cessna 172", "C182": "Cessna 182", "C208": "Cessna Caravan", "P28A": "Piper Cherokee",
+        "SR20": "Cirrus SR20", "SR22": "Cirrus SR22", "PC12": "Pilatus PC-12", "PC24": "Pilatus PC-24",
+        "BE20": "King Air 200", "B350": "King Air 350", "C25A": "Citation CJ2", "C25B": "Citation CJ3",
+        "C25C": "Citation CJ4", "C56X": "Citation Excel", "C68A": "Citation Latitude",
+        "C700": "Citation Longitude", "C750": "Citation X", "E55P": "Phenom 300", "E50P": "Phenom 100",
+        "CL30": "Challenger 300", "CL35": "Challenger 350", "CL60": "Challenger 600",
+        "GLEX": "Global Express", "GL5T": "Global 5000", "GL7T": "Global 7500",
+        "GLF4": "Gulfstream IV", "GLF5": "Gulfstream V", "GLF6": "Gulfstream G650",
+        "F2TH": "Falcon 2000", "F900": "Falcon 900", "FA7X": "Falcon 7X", "FA8X": "Falcon 8X",
+        "LJ35": "Learjet 35", "LJ45": "Learjet 45", "LJ60": "Learjet 60", "LJ75": "Learjet 75",
+        "A400": "A400M Atlas", "C130": "C-130 Hercules", "C30J": "C-130J Hercules", "C17": "C-17 Globemaster",
+        "K35R": "KC-135 Stratotanker", "A124": "An-124", "IL76": "Il-76", "B52": "B-52",
+        "EC35": "EC135", "EC45": "EC145", "EC30": "EC130", "AS50": "AS350", "AS65": "Dauphin",
+        "A139": "AW139", "A169": "AW169", "A109": "AW109", "B06": "Bell 206", "B407": "Bell 407",
+        "B429": "Bell 429", "R22": "Robinson R22", "R44": "Robinson R44", "R66": "Robinson R66",
+        "S76": "Sikorsky S-76", "S92": "Sikorsky S-92", "H60": "Black Hawk", "H47": "Chinook",
+    ]
+
     public static func route(_ route: RouteInfo?) -> String? {
         guard let route, let from = route.origin.flatMap(name), let to = route.destination.flatMap(name) else {
             return nil

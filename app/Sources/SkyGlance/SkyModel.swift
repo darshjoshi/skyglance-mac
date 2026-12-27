@@ -206,7 +206,7 @@ final class SkyModel: ObservableObject {
     /// entirely, so they must not write to its logbook or send alerts.
     private static var isRendering: Bool {
         let args = CommandLine.arguments
-        return args.contains("--render") || args.contains("--window-shot")
+        return args.contains("--render") || args.contains("--window-shot") || args.contains("--card-shot")
     }
 
     private static var logbookURL: URL? {
@@ -392,7 +392,8 @@ final class SkyModel: ObservableObject {
             guard let self else { return }
             let loaded = await self.enrichment.detail(hex: id,
                                                       callsign: sighting.callsign,
-                                                      registration: sighting.registration)
+                                                      registration: sighting.registration,
+                                                      near: self.observer)
             // Discard if the user moved on while this was in flight.
             guard self.selectedID == id else { return }
             self.detail = loaded
@@ -709,44 +710,36 @@ final class SkyModel: ObservableObject {
     /// The anchor was already checked when the channel was chosen, so the
     /// fallback below is now a narrow defensive path — it only fires if the ✈
     /// disappears between that check and this call.
-    private func deliverPopup(_ s: Sighting, _ interest: Interest) {
+    private func deliverPopup(_ s: Sighting, _ interest: Interest?) {
         let obstruction = conditions?.obstruction(altitudeFeet: s.heightFeet,
                                                   policy: popupPolicy)
         Task { [weak self] in
             guard let self else { return }
             // Deliberately *not* awaited before the card appears. The
             // notification path waits up to two seconds for a route because a
-            // banner is a single shot; a popup is on screen for twelve seconds
+            // banner is a single shot; a card is on screen for twelve seconds
             // and can fill itself in. Two seconds of nothing is a long time
             // when the whole promise is "look up now".
             //
-            // The headline is built with `route: nil` on purpose, so it reads
-            // "Look SE — rare type B748" and never rewrites itself under the
-            // reader's eyes when the airline arrives — the airline has its own
-            // row.
-            let presentation = alertPresentation(for: s, interest: interest,
-                                                 route: nil, obstruction: obstruction)
-            // Only the *title* is reused. `presentation.body` crams operator,
-            // route and position into one string because a notification has two
-            // lines to work with — but the card gives operator and route their
-            // own rows, so reusing it verbatim printed them twice and then
-            // truncated the part that was not shown anywhere else.
+            // The headline is only where to look, so it never rewrites itself
+            // under the reader's eyes when the airline arrives.
             var facts: [String] = []
             if let obstruction { facts.append(obstruction) }
-            if s.altitudeFeet > 0 { facts.append("\(Int(s.altitudeFeet) / 100 * 100) ft") }
+            if s.altitudeFeet > 0 {
+                facts.append("\((Int(s.altitudeFeet) / 100 * 100).formatted()) ft")
+            }
             facts.append(Distance.format(kilometres: s.slantRangeKm))
-            facts.append("\(Int(s.elevationDegrees))° up")
 
             let content = FlightPopupContent(
                 id: s.id,
-                headline: presentation.title,
+                headline: LookWords.headline(bearingDegrees: s.bearingDegrees,
+                                             elevationDegrees: s.elevationDegrees),
+                typeName: s.shortName,
+                registration: s.registration,
                 detail: facts.joined(separator: " · "),
-                typeLabel: s.typeCode ?? s.label,
-                operatorName: nil,
-                route: nil,
-                trackDegrees: s.trackDegrees,
-                categoryTint: SkyDomeView.tint(for: s),
-                photoURL: nil)
+                tag: interest.flatMap { Self.cardTag(for: $0, isNewType: self.isNewType(s)) },
+                isRotorcraft: s.isRotorcraft,
+                isNight: self.conditions?.isDaylight == false)
 
             guard let showing = self.popups.show(content) else {
                 // The ✈ vanished between the anchor check that chose this channel
@@ -757,18 +750,17 @@ final class SkyModel: ObservableObject {
                 // the notification governor would only fail its own dedup, since
                 // the shared set already holds this aircraft.
                 let route = await Self.withDeadline(seconds: 2) {
-                    await self.enrichment.route(callsign: s.callsign)
+                    await self.enrichment.route(callsign: s.callsign, near: self.observer)
                 }
-                self.post(s, interest, route: route, obstruction: obstruction)
+                if let interest { self.post(s, interest, route: route, obstruction: obstruction) }
                 return
             }
 
             // Everything from here fills in a card that is already on screen.
-            if let route = await self.enrichment.route(callsign: s.callsign) {
+            if let route = await self.enrichment.route(callsign: s.callsign, near: self.observer) {
                 self.popups.attachRoute(
                     operatorName: route.airline,
-                    route: route.isComplete
-                        ? "\(route.origin!.shortName) → \(route.destination!.shortName)" : nil,
+                    route: LookWords.route(route),
                     for: showing)
             }
 
@@ -780,9 +772,29 @@ final class SkyModel: ObservableObject {
             }
             if let registration,
                let photo = await self.enrichment.photo(registration: registration) {
-                self.popups.attachPhoto(photo.thumbnailURL, for: showing)
+                self.popups.attachPhoto(photo, registration: registration, for: showing)
             }
         }
+    }
+
+    /// The one or two words on the card that say why this aircraft earned it.
+    static func cardTag(for interest: Interest, isNewType: Bool) -> String? {
+        switch interest.category {
+        case .emergency: return "Emergency"
+        case .rare: return "Rare"
+        case .military: return "Military"
+        case .bigAndLow: return isNewType ? "New type" : "Low and large"
+        case .rotorcraft: return isNewType ? "New type" : "Helicopter"
+        }
+    }
+
+    /// Shows the card for the best aircraft there is right now, without counting
+    /// it against the day's cards. For looking at the card; nothing in the app's
+    /// ordinary running calls it.
+    func previewCard() -> Bool {
+        guard let s = (bestObserved ?? planesInRange.first)?.sighting else { return false }
+        deliverPopup(s, scorer.score(s))
+        return true
     }
 
     private func notify(_ s: Sighting, _ interest: Interest) {
@@ -791,7 +803,7 @@ final class SkyModel: ObservableObject {
             guard let self else { return }
             // A route makes the alert far better, but must never hold it up.
             let route = await Self.withDeadline(seconds: 2) {
-                await self.enrichment.route(callsign: s.callsign)
+                await self.enrichment.route(callsign: s.callsign, near: self.observer)
             }
             self.post(s, interest, route: route, obstruction: obstruction)
         }

@@ -120,14 +120,41 @@ enum AlertRouting {
 /// the photo arrives later and is filled in without disturbing anything else.
 struct FlightPopupContent: Equatable {
     let id: String
+    /// Where to look: "Look southeast, 35° up".
     let headline: String
-    let detail: String
-    let typeLabel: String
+    /// What it is, as far as is known when the card appears: "A380".
+    let typeName: String
+    var registration: String?
     var operatorName: String?
+    /// "Dubai to New York", once it is known.
     var route: String?
-    let trackDegrees: Double?
-    let categoryTint: Color
+    /// What stands in for the route until then, and whenever there is none:
+    /// height, distance, and anything in the way.
+    let detail: String
+    /// Why this one: "New type", "Rare".
+    let tag: String?
+    let isRotorcraft: Bool
+    let isNight: Bool
     var photoURL: String?
+    /// The photographer's credit, which the photo may not be shown without.
+    var photoCredit: String?
+
+    /// "Emirates A380, A6-EVC".
+    var name: String {
+        guard let registration, !registration.isEmpty else { return nameWithoutRegistration }
+        return "\(nameWithoutRegistration), \(registration)"
+    }
+
+    var nameWithoutRegistration: String {
+        guard let operatorName, !operatorName.isEmpty,
+              !typeName.localizedCaseInsensitiveContains(operatorName) else { return typeName }
+        return "\(operatorName) \(typeName)"
+    }
+
+    var sub: String {
+        let sub = route ?? detail
+        return sub.prefix(1).uppercased() + sub.dropFirst()
+    }
 }
 
 /// Owns the panel. One at a time: a second interesting aircraft replaces the
@@ -158,7 +185,14 @@ final class FlightPopupPresenter: ObservableObject {
     private var dismissTask: Task<Void, Never>?
     private var onOpenPanel: (() -> Void)?
 
-    static let size = CGSize(width: 300, height: 208)
+    /// Room for the card with a photo credit; without one it is 18 points shorter.
+    static let size = CGSize(width: 356, height: 330)
+
+    /// Changes with every showing, so the card can start its arrival again.
+    var showingID: Int { showingSequence }
+
+    /// The card's window, for a picture of it.
+    var windowNumber: Int? { panel?.windowNumber }
     static let dwell: TimeInterval = 12
 
     /// Reduce Motion means no scale and no slide — a cross-fade only. Read at
@@ -200,9 +234,11 @@ final class FlightPopupPresenter: ObservableObject {
 
     /// The photo lands after the card is already up. Only the image changes, so
     /// nothing reflows.
-    func attachPhoto(_ url: String, for showing: Showing) {
+    func attachPhoto(_ photo: PhotoInfo, registration: String?, for showing: Showing) {
         guard showing == currentShowing else { return }
-        withAnimation(.easeInOut(duration: 0.3)) { content?.photoURL = url }
+        content?.photoURL = photo.thumbnailURL
+        content?.photoCredit = "Photo © \(photo.photographer), planespotters.net"
+        if content?.registration == nil { content?.registration = registration }
     }
 
     /// Operator and route arrive from a lookup that can take a second or two.

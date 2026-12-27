@@ -99,7 +99,9 @@ extension Sighting {
     /// `description` can be "BOMBARDIER BD-100 Challenger 350", which overflows
     /// any title it is put in. A leading all-capitals maker's name is dropped.
     var shortName: String {
-        guard let description, !description.isEmpty else { return typeCode ?? label }
+        guard let description, !description.isEmpty else {
+            return typeCode.map { LookWords.typeName(code: $0) ?? $0 } ?? label
+        }
         return LookWords.typeName(description)
     }
 

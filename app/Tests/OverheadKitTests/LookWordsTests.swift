@@ -18,6 +18,14 @@ final class LookWordsTests: XCTestCase {
         XCTAssertEqual(LookWords.place(bearingDegrees: 180, elevationDegrees: 42), "South, 42° up")
     }
 
+    func testACommonTypeCodeHasAName() {
+        XCTAssertEqual(LookWords.typeName(code: "A21N"), "A321neo")
+        XCTAssertEqual(LookWords.typeName(code: "b38m"), "737 MAX 8")
+        XCTAssertNil(LookWords.typeName(code: "ZZZZ"))
+        // A name is never longer than a list row has room for.
+        XCTAssertLessThanOrEqual(LookWords.commonTypes.values.map(\.count).max() ?? 0, 20)
+    }
+
     func testTypeNamesLoseTheirMakers() {
         XCTAssertEqual(LookWords.typeName("BOMBARDIER BD-100 Challenger 350"), "BD-100 Challenger 350")
         XCTAssertEqual(LookWords.typeName("AIRBUS HELICOPTERS EC-135/635"), "EC-135/635")
