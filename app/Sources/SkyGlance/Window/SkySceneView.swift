@@ -188,8 +188,8 @@ struct SkySceneView: View {
                 .accessibilityHidden(true)
 
             if mode == .map {
-                SkyMapView(theme: theme, planes: planes, selectedID: selectedID,
-                           profile: profile, observer: observer, onPick: onPick)
+                SkyMapView(planes: planes, selectedID: selectedID, profile: profile,
+                           observer: observer, surroundings: surroundings, onPick: onPick)
                     .transition(.opacity)
             } else {
                 if mode == .dome { compass }
@@ -337,72 +337,5 @@ struct SkySceneView: View {
                 .position(layout.domePoint(bearing: bearing, elevation: 0, radius: 1.13))
         }
         .accessibilityHidden(true)
-    }
-}
-
-/// The map view: Apple's map, flat and muted, with the aircraft over it.
-///
-/// Building points drawn over the map arrive with the building data. Until then
-/// this is the plain map, which is also what a spot with no building data gets.
-struct SkyMapView: View {
-    let theme: SkyTheme
-    let planes: [Observed]
-    let selectedID: String?
-    let profile: ViewingProfile
-    let observer: Coordinate
-    var onPick: (String) -> Void
-
-    private var centre: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: observer.latitude, longitude: observer.longitude)
-    }
-
-    var body: some View {
-        Map(initialPosition: .region(MKCoordinateRegion(center: centre, latitudinalMeters: 120_000,
-                                                        longitudinalMeters: 120_000))) {
-            if profile.bearingHalfWidth < 180 {
-                MapPolygon(coordinates: wedge)
-                    .foregroundStyle(SkyTheme.amber.opacity(0.14))
-                    .stroke(SkyTheme.amber.opacity(0.5), lineWidth: 1)
-            }
-            Annotation("Your spot", coordinate: centre, anchor: .center) {
-                Circle().stroke(SkyTheme.amber, lineWidth: 2.5).frame(width: 16, height: 16)
-            }
-            .annotationTitles(.hidden)
-            ForEach(planes) { plane in
-                let s = plane.sighting
-                Annotation(s.label, coordinate: CLLocationCoordinate2D(latitude: s.coordinate.latitude,
-                                                                       longitude: s.coordinate.longitude),
-                           anchor: .center) {
-                    let prominent = plane.id == selectedID || (plane.isVisible && s.isLargeEnoughToSee)
-                    Button { onPick(plane.id) } label: {
-                        PlaneMark(name: s.label, heading: s.trackDegrees ?? 0,
-                                  size: prominent ? s.markSize * 0.8 : 12,
-                                  isSelected: plane.id == selectedID, showsName: false, isDim: !prominent)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(s.spokenPlace)
-                }
-                .annotationTitles(.hidden)
-            }
-        }
-        .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
-        // Always the dark map, by day as well: the headline over it is white, and
-        // the aircraft are what should catch the eye, not the roads.
-        .environment(\.colorScheme, .dark)
-    }
-
-    /// The part of the ground under the visible sky: a wedge 30 km long.
-    private var wedge: [CLLocationCoordinate2D] {
-        let half = profile.bearingHalfWidth
-        let steps = max(2, Int(half / 5))
-        let rim = (0...steps * 2).map { i -> CLLocationCoordinate2D in
-            let bearing = profile.bearingCenter - half + Double(i) * half / Double(steps)
-            let radians = bearing * .pi / 180, km = 30.0
-            let latitude = observer.latitude + km * cos(radians) / 111.2
-            let longitude = observer.longitude
-                + km * sin(radians) / (111.2 * max(0.05, cos(observer.latitude * .pi / 180)))
-            return CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-        }
-        return [centre] + rim
     }
 }

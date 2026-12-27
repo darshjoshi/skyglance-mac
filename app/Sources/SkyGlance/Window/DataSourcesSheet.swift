@@ -29,6 +29,9 @@ struct DataSourcesSheet: View {
         .init(name: "Open-Meteo", url: "https://open-meteo.com",
               gives: "Cloud cover and daylight",
               terms: "Free for non-commercial use"),
+        .init(name: "Overture Maps", url: "https://overturemaps.org",
+              gives: "The buildings around your spot: the skyline and the points on the map",
+              terms: "© OpenStreetMap contributors, Overture Maps Foundation. ODbL 1.0"),
     ]
 
     var body: some View {

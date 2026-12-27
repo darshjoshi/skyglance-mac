@@ -35,10 +35,12 @@ struct SkyWindowView: View {
                              surroundings: model.surroundings,
                              onPick: { model.select($0) })
                 // A soft shade behind the headline where the dome or map would run under it.
-                EllipticalGradient(stops: [.init(color: Color(hex: 0x070D1F).opacity(0.82), location: 0),
-                                           .init(color: .clear, location: 0.72)],
+                // The map has place names all over it, so its shade is deeper and wider.
+                EllipticalGradient(stops: [.init(color: Color(hex: 0x070D1F).opacity(mode == .map ? 0.94 : 0.82), location: 0),
+                                           .init(color: Color(hex: 0x070D1F).opacity(mode == .map ? 0.8 : 0.3), location: 0.45),
+                                           .init(color: .clear, location: mode == .map ? 1 : 0.72)],
                                    center: .topLeading, startRadiusFraction: 0, endRadiusFraction: 1)
-                    .frame(width: 640, height: 230)
+                    .frame(width: mode == .map ? 1040 : 640, height: mode == .map ? 360 : 230)
                     .opacity(mode == .horizon ? 0 : 1)
                     .allowsHitTesting(false)
                 headline(subject)
@@ -318,7 +320,10 @@ struct SkyWindowView: View {
     /// The feeds ask to be named wherever their data is shown.
     private var credit: String {
         let feeds = model.sources.isEmpty ? "adsb.fi and adsb.lol" : model.sources.joined(separator: " and ")
-        return "Positions from \(feeds). Weather from Open-Meteo."
+        // The skyline and the map's points are both drawn from the buildings.
+        let buildings = model.surroundings == nil ? ""
+            : " Buildings © OpenStreetMap contributors, Overture Maps Foundation."
+        return "Positions from \(feeds). Weather from Open-Meteo.\(buildings)"
     }
 }
 
@@ -465,8 +470,20 @@ enum WindowShot {
     @MainActor private static func take(titled title: String) {
         guard let path = value(after: "--window-shot") else { return }
         let wait = value(after: "--window-wait").flatMap(Double.init) ?? 12
+        // A covered window, or one on another Space, is not drawn: the map loads
+        // nothing and the point cloud holds still. So a picture has to be taken of
+        // a window that is really on screen, over whatever else is there.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard let window = NSApp.windows.first(where: { $0.isVisible && $0.title == title }) else { return }
+            window.collectionBehavior.formUnion([.canJoinAllSpaces, .fullScreenAuxiliary])
+            window.level = .floating
+            window.orderFrontRegardless()
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
             if let window = NSApp.windows.first(where: { $0.isVisible && $0.title == title }) {
+                if !window.occlusionState.contains(.visible) {
+                    FileHandle.standardError.write(Data("window-shot: the window was covered, so this picture may be stale\n".utf8))
+                }
                 let capture = Process()
                 capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
                 capture.arguments = ["-x", "-o", "-l", String(window.windowNumber), path]

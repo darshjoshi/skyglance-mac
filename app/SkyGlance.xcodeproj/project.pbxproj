@@ -21,6 +21,7 @@
 		5CD17C2B38297A67212BBC28 /* PointCloud in Frameworks */ = {isa = PBXBuildFile; productRef = A540EEBFE78E5C144BFC3DF9 /* PointCloud */; };
 		60C6D37C35BA25D2E91FBC07 /* SkyWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC37FF925C7FC7162C4A9FDB /* SkyWindowView.swift */; };
 		81022789741E353BC1B5DE6D /* SkyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55D3B5552F989AB68A3D7454 /* SkyModel.swift */; };
+		8176BC0D21F28E05AC090A55 /* SkyMapView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A9BFAF9A388D95419628BD9 /* SkyMapView.swift */; };
 		8212D8632D1F17EC0FCE600D /* SkyGlanceWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721C2F947E407530994FA0AE /* SkyGlanceWidget.swift */; };
 		857EBC932F8CA6735D15DA07 /* SkyGlanceWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = AEB4DF1675F854B334D5A58F /* SkyGlanceWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		8B0C5A8133947878DD987B10 /* SkyGlanceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9604FEB78513F34186BE8030 /* SkyGlanceApp.swift */; };
@@ -78,6 +79,7 @@
 		8A7F08C7D9AA9E6AE1A8AC7B /* GalleryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GalleryView.swift; sourceTree = "<group>"; };
 		8F4475C8B0646620C0B60A9A /* Fonts */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fonts; path = Resources/Fonts; sourceTree = SOURCE_ROOT; };
 		9604FEB78513F34186BE8030 /* SkyGlanceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyGlanceApp.swift; sourceTree = "<group>"; };
+		9A9BFAF9A388D95419628BD9 /* SkyMapView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyMapView.swift; sourceTree = "<group>"; };
 		9C58870435ACABFF2633A56E /* SkyGlanceApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = SkyGlanceApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A61322FBBD13B937CA853FE8 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
 		AC62AE35669656E896FCED98 /* FlightPopup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlightPopup.swift; sourceTree = "<group>"; };
@@ -186,6 +188,7 @@
 			children = (
 				735971E45DE500A014857F5C /* DataSourcesSheet.swift */,
 				86DA657E94F30C5F76775DF9 /* PlaneMark.swift */,
+				9A9BFAF9A388D95419628BD9 /* SkyMapView.swift */,
 				83F9AC145286974F839D9122 /* SkyPanelView.swift */,
 				2A0458F9D635A7855798DAF5 /* SkySceneView.swift */,
 				DC37FF925C7FC7162C4A9FDB /* SkyWindowView.swift */,
@@ -351,6 +354,7 @@
 				ACE7AC0F572402350AA65FA9 /* SetupView.swift in Sources */,
 				DF63EC9236A0C096086578FB /* SkyDomeView.swift in Sources */,
 				8B0C5A8133947878DD987B10 /* SkyGlanceApp.swift in Sources */,
+				8176BC0D21F28E05AC090A55 /* SkyMapView.swift in Sources */,
 				81022789741E353BC1B5DE6D /* SkyModel.swift in Sources */,
 				BD59C6DAA8A96C71AEEBEA8D /* SkyPanelView.swift in Sources */,
 				AD086DF5C322609BAE7538D3 /* SkySceneView.swift in Sources */,

@@ -3,7 +3,7 @@ import Foundation
 /// What you can actually see from where you sit. Aircraft outside the arc are
 /// discarded before scoring — at a location with a one-sided view this throws
 /// away roughly half the traffic and buys back most of the alert budget.
-public struct ViewingProfile: Codable, Sendable {
+public struct ViewingProfile: Codable, Sendable, Equatable {
     /// Centre of the visible arc, in compass degrees. 90 = due east.
     public var bearingCenter: Double
     /// Half-width of the arc. 75 gives a 150° window.

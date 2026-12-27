@@ -190,6 +190,11 @@ Every one is free, keyless, and run by volunteers.
 | [hexdb.io](https://hexdb.io) | Types and routes (fallback) | Free |
 | [planespotters.net](https://www.planespotters.net) | Photographs | Photographer credit required |
 | [Open-Meteo](https://open-meteo.com) | Cloud cover and daylight | Free, non-commercial |
+| [Overture Maps](https://overturemaps.org) | Buildings around your spot, for the skyline and the map | **ODbL 1.0** — © OpenStreetMap contributors, Overture Maps Foundation |
+
+The buildings come from Overture's public map tiles, hosted on Amazon S3
+(`overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com`). They are fetched once for a spot and
+kept in `~/Library/Application Support/SkyGlance/surroundings`.
 
 **If you fork this, be polite.** These are volunteer-run services with no SLA and no funding. Keep
 the rate limiting, keep the caching, and put a real contact URL in the `User-Agent` — planespotters
@@ -218,6 +223,12 @@ sent to the feeds:   51.47,    -0.45
 
 Requests carry a 60 nm (111 km) radius, so a sub-kilometre shift in the centre changes which
 aircraft come back by well under 1% — the coarsening costs you nothing you can see.
+
+**The skyline costs one more disclosure, once.** To draw the buildings around you, the app
+downloads the map tiles that cover about 4 km around the same rounded position. No coordinate is
+sent, but which tiles were asked for tells the host, Amazon S3, your area to within a few
+kilometres. It happens once per spot; after that the buildings are read from your Mac. The skyline
+itself is worked out from your exact position, on your Mac.
 
 **The poll is continuous.** Every three seconds while the app runs. Even coarsened, that tells those
 services a neighbourhood and the hours your Mac is awake. Nothing identifies *you* — no account, no

@@ -14,6 +14,7 @@ or redistribute it, they apply to you too.
 | [hexdb.io](https://hexdb.io) | Free, volunteer-run |
 | [planespotters.net](https://www.planespotters.net) | Photographs remain the property of their photographers and **must** carry the credit the API returns |
 | [Open-Meteo](https://open-meteo.com) | Free, non-commercial |
+| [Overture Maps](https://overturemaps.org) buildings | **[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)** — credit "© OpenStreetMap contributors, Overture Maps Foundation" |
 
 ## How this app meets them
 
@@ -25,6 +26,9 @@ or redistribute it, they apply to you too.
 - **ODbL share-alike** — applies to derived *databases*. This app displays live data and does not
   redistribute a database, so the code stays MIT. The attribution requirement is not optional
   either way.
+- **Buildings** — the credit is shown in the window and panel footers whenever a skyline or
+  building points are on screen, and in **Data sources & licences**. What the app keeps is a
+  skyline and a scatter of points for one spot, on the user's Mac; it is not redistributed.
 - **The logbook** — stays on the user's Mac. An exported CSV contains flight data from adsb.fi and
   adsb.lol, so publishing one carries their terms: credit both, and keep it non-commercial. The
   export dialog says so.

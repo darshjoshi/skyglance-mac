@@ -205,8 +205,10 @@ struct SkyPanelView: View {
                 }
                 .buttonStyle(.plain)
             }
-            Text("Positions from \(model.sources.isEmpty ? "adsb.fi and adsb.lol" : model.sources.joined(separator: " and "))")
+            Text("Positions from \(model.sources.isEmpty ? "adsb.fi and adsb.lol" : model.sources.joined(separator: " and "))"
+                 + (model.surroundings == nil ? "" : ". Skyline © OpenStreetMap contributors, Overture Maps Foundation"))
                 .font(SkyFont.text(11))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .font(SkyFont.caption)
         .foregroundStyle(theme.mute)
