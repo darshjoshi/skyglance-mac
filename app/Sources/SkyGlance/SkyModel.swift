@@ -42,6 +42,17 @@ final class SkyModel: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var alertsToday = 0
     @Published private(set) var lastSuppression: String?
+    /// The switches thrown from outside the app: the Control Center control, a
+    /// shortcut, a Focus filter. Read again at every look at the sky.
+    @Published private(set) var controls = SkyControls()
+
+    /// The user's own pause, from the panel. A Focus's pause is not theirs to lift here.
+    func setAlertsPaused(_ paused: Bool) {
+        guard let folder = SharedSnapshot.appFolder(),
+              let changed = try? SkyControls.update(in: folder, { $0.alertsPaused = paused }) else { return }
+        controls = changed
+        ControlCenter.shared.reloadAllControls()
+    }
     @Published private(set) var lastUpdate: Date?
     /// Changes whenever the logbook does, so an open logbook window reloads.
     @Published private(set) var logbookRevision = 0
@@ -623,6 +634,8 @@ final class SkyModel: ObservableObject {
         best = BestInView.pick(from: visible, conditions: conditions,
                                keeping: best?.sighting.id, isNewType: isNewType)
         // A preview is somebody else's sky, and must not interrupt anyone about it.
+        let switches = SkyControls.read(from: SharedSnapshot.appFolder())
+        if switches != controls { controls = switches }
         if previewCoordinate == nil, !Self.isRendering { considerAlerting(visible) }
     }
 
@@ -631,7 +644,7 @@ final class SkyModel: ObservableObject {
     private func shareWithWidgets() {
         // A preview or an offscreen render is somebody else's sky.
         guard previewCoordinate == nil, !Self.isRendering,
-              let folder = SharedSnapshot.sharedFolder() else { return }
+              let folder = SharedSnapshot.appFolder() else { return }
         let snapshot = SharedSnapshot(capturedAt: lastUpdate ?? Date(), aircraftInRange: totalCount,
                                       best: best.map(SharedSnapshot.Best.init))
         let changed = !snapshot.showsTheSame(as: lastShared)
@@ -658,6 +671,10 @@ final class SkyModel: ObservableObject {
     /// panel lists: over a busy city a rare aircraft is seldom among the nearest eight
     /// until it is already leaving.
     private func considerAlerting(_ visible: [Sighting]) {
+        guard !controls.isQuiet else {
+            lastSuppression = controls.reason
+            return
+        }
         let candidates = visible.compactMap { s in
             scorer.score(s).map { AlertCandidate(sighting: s, interest: $0) }
         }

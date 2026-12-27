@@ -14,13 +14,17 @@ public struct SharedSnapshot: Codable, Equatable, Sendable {
         /// Sixteen-point compass direction to look in, such as "WSW".
         public var lookDirection: String
         public var elevationDegrees: Double
+        /// The bearing itself, for wording a direction in full. Absent from a
+        /// snapshot written by an older build.
+        public var bearingDegrees: Double?
         /// Why it cannot be seen right now, when nothing better is visible.
         public var obstruction: String?
 
         public init(label: String, typeCode: String?, typeName: String?, lookDirection: String,
-                    elevationDegrees: Double, obstruction: String?) {
+                    elevationDegrees: Double, bearingDegrees: Double? = nil, obstruction: String?) {
             self.label = label; self.typeCode = typeCode; self.typeName = typeName
             self.lookDirection = lookDirection; self.elevationDegrees = elevationDegrees
+            self.bearingDegrees = bearingDegrees
             self.obstruction = obstruction
         }
 
@@ -28,7 +32,7 @@ public struct SharedSnapshot: Codable, Equatable, Sendable {
             let s = best.sighting
             self.init(label: s.label, typeCode: s.typeCode, typeName: s.description,
                       lookDirection: s.lookDirection, elevationDegrees: s.elevationDegrees,
-                      obstruction: best.obstruction)
+                      bearingDegrees: s.bearingDegrees, obstruction: best.obstruction)
         }
     }
 

@@ -202,6 +202,20 @@ rejects generic ones outright, which is the whole reason that string exists.
 
 ---
 
+## Shortcuts, Focus and Control Center
+
+SkyGlance answers outside its own window too. None of these asks a flight feed for anything: they
+read what the app last saw.
+
+- **Shortcuts, Spotlight and Siri.** *What's Overhead* says the aircraft most worth looking up for
+  and where to look. *Pause or Resume Sky Alerts* and *Open SkyGlance* do what they say.
+- **Focus.** Under a Focus in System Settings, add the *Sky Alerts* filter and switch alerts off
+  for it. They come back when the Focus ends.
+- **Control Center.** Add the *Sky Alerts* switch to Control Center or the menu bar to pause cards
+  and notifications. The panel says when alerts are paused, and offers to resume them.
+
+Pausing stops the cards and notifications only. The sky is still watched and the logbook still kept.
+
 ## Privacy
 
 There is no account, no analytics, no telemetry, and no server of mine anywhere in this. But

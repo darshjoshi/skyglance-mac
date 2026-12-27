@@ -389,6 +389,8 @@ struct SkySettingsMenu: View {
         Toggle("Show cards more often", isOn: Binding(get: { model.frequentPopups },
                                                       set: { model.frequentPopups = $0 }))
             .disabled(!model.popupsEnabled)
+        Toggle("Pause alerts", isOn: Binding(get: { model.controls.alertsPaused },
+                                             set: { model.setAlertsPaused($0) }))
         Toggle("Keep a logbook", isOn: Binding(get: { model.keepsLogbook }, set: { model.keepsLogbook = $0 }))
         Divider()
         Button("Send a test notification") { model.sendTestNotification() }

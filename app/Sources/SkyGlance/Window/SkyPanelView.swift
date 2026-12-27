@@ -191,6 +191,17 @@ struct SkyPanelView: View {
                 .fixedSize()
                 .accessibilityLabel("Settings")
             }
+            if let reason = model.controls.reason {
+                HStack(spacing: 6) {
+                    Text(reason).foregroundStyle(SkyTheme.amber)
+                    if model.controls.alertsPaused {
+                        Button { model.setAlertsPaused(false) } label: {
+                            Text("Resume").underline().frame(height: 24).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
             // A switched-off permission is silent otherwise: alerts would be
             // counted as sent that macOS never showed.
             if model.notificationsAllowed == false {

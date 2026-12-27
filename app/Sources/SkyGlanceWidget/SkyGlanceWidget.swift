@@ -106,7 +106,6 @@ struct SkyWidgetView: View {
     }
 }
 
-@main
 struct SkyGlanceWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "BestInView", provider: SkyProvider()) { entry in
