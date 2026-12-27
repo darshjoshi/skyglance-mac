@@ -224,7 +224,7 @@ the photograph, which means a registration lookup, a photo lookup, and then fetc
 itself — up to about three requests instead of one, and popups are allowed to fire more often than
 notifications. To keep that from becoming a burst against services that are run by volunteers and
 have no rate limiting of their own, requests are spaced at least half a second apart **per host**,
-and every result is cached permanently including the misses. Turning on **Frequent Popups** roughly
+and every result is cached, permanently if found and for a week if not. Turning on **Frequent Popups** roughly
 doubles this traffic.
 
 **What stays on your Mac.** Your exact coordinate and viewing arc live in
@@ -243,7 +243,7 @@ location somewhere isn't possible.
 
 ```bash
 cd app
-swift test              # 85 tests, fully offline and deterministic
+swift test              # 189 tests, fully offline and deterministic
 ./build-app.sh debug    # fast single-architecture build
 ```
 

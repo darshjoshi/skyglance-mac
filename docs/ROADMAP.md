@@ -30,7 +30,7 @@ app/Sources/SkyGlance/      SwiftUI MenuBarExtra(.window) panel:
                             PanelView (headline, capped list, footer)
                             `--render <path>` draws the panel offscreen to a PNG
 app/Sources/skyprobe/       threshold-tuning CLI: what would alert, and why
-app/Tests/                  85 tests, all passing, no network
+app/Tests/                  189 tests, all passing, no network
 app/build-app.sh            wraps into a real .app (Developer ID signed, notarised)
 ```
 
@@ -188,7 +188,7 @@ before tuning anything.
 ```bash
 cd app
 ./build-app.sh && open build/SkyGlance.app          # the menu bar app
-swift test                                          # 85 tests, offline
+swift test                                          # 189 tests, offline
 
 # What would have alerted over the last 30 minutes, and why
 swift run -c release skyprobe 51.4700 -0.4543 30
