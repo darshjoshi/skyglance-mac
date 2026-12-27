@@ -52,7 +52,17 @@ public enum LookWords {
                 && word.contains { $0.isLetter }
         }.count
         let kept = words.dropFirst(max(0, min(makers, words.count - 1))).joined(separator: " ")
-        return kept.count >= 3 ? kept : description
+        return withoutVariantList(kept.count >= 3 ? kept : description)
+    }
+
+    /// "PA-28-201T/235/236" lists every variant a type code covers, which nobody
+    /// says. The list goes, and so does the variant it began with: "PA-28".
+    static func withoutVariantList(_ name: String) -> String {
+        guard let slash = name.firstIndex(of: "/") else { return name }
+        let first = name[..<slash]
+        let parts = first.split(separator: "-")
+        if parts.count >= 3 { return parts.prefix(2).joined(separator: "-") }
+        return first.count >= 3 ? String(first) : name
     }
 
     /// A name for a type code, for the feeds that send the code alone: "A21N" is
@@ -81,6 +91,9 @@ public enum LookWords {
         "AT76": "ATR 72", "DH8A": "Dash 8-100", "DH8B": "Dash 8-200", "DH8C": "Dash 8-300",
         "DH8D": "Dash 8-400", "MD11": "MD-11", "A306": "A300-600", "A30B": "A300", "A310": "A310",
         "C172": "Cessna 172", "C182": "Cessna 182", "C208": "Cessna Caravan", "P28A": "Piper Cherokee",
+        "P28B": "Piper Cherokee", "P28R": "Piper Arrow", "P28T": "Piper Turbo Arrow", "PA32": "Piper Cherokee Six",
+        "P32R": "Piper Saratoga", "PA24": "Piper Comanche", "PA46": "Piper Malibu", "PA38": "Piper Tomahawk",
+        "PA18": "Piper Super Cub", "PA34": "Piper Seneca", "PA44": "Piper Seminole",
         "SR20": "Cirrus SR20", "SR22": "Cirrus SR22", "PC12": "Pilatus PC-12", "PC24": "Pilatus PC-24",
         "BE20": "King Air 200", "B350": "King Air 350", "C25A": "Citation CJ2", "C25B": "Citation CJ3",
         "C25C": "Citation CJ4", "C56X": "Citation Excel", "C68A": "Citation Latitude",

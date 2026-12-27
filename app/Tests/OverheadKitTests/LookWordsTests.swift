@@ -28,7 +28,11 @@ final class LookWordsTests: XCTestCase {
 
     func testTypeNamesLoseTheirMakers() {
         XCTAssertEqual(LookWords.typeName("BOMBARDIER BD-100 Challenger 350"), "BD-100 Challenger 350")
-        XCTAssertEqual(LookWords.typeName("AIRBUS HELICOPTERS EC-135/635"), "EC-135/635")
+        XCTAssertEqual(LookWords.typeName("AIRBUS HELICOPTERS EC-135/635"), "EC-135")
+        // A list of every variant is cut back to the family.
+        XCTAssertEqual(LookWords.typeName("PA-28-201T/235/236"), "PA-28")
+        XCTAssertEqual(LookWords.typeName("PIPER PA-28-140/150/160/180"), "PA-28")
+        XCTAssertEqual(LookWords.typeName(code: "P28B"), "Piper Cherokee")
         XCTAssertEqual(LookWords.typeName("MCDONNELL DOUGLAS MD-11"), "MD-11")
         XCTAssertEqual(LookWords.typeName("BOEING 737 MAX 9"), "737 MAX 9")
         XCTAssertEqual(LookWords.typeName("AIRBUS A-320neo"), "A-320neo")

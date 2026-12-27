@@ -137,7 +137,7 @@ public struct Sighting: Identifiable, Sendable {
     /// Cirrus, Diamond, Van's, Grumman, Robin, Socata and the Pilatus PC-12.
     static let lowWingTypes: Set<String> = [
         "AA5", "BE33", "BE35", "BE36", "DA20", "DA40", "DR40", "M20P", "M20T", "P28A", "P28B", "P28R",
-        "P28T", "P32R", "PA24", "PA32", "PA38", "PA46", "PC12", "RV7", "RV8", "RV10", "S22T", "SR20",
+        "P28T", "P32R", "PA24", "PA32", "PA34", "PA38", "PA44", "PA46", "PC12", "RV7", "RV8", "RV10", "S22T", "SR20",
         "SR22", "TB20", "TBM7", "TBM8", "TBM9",
     ]
     static let rotorcraftTypes: Set<String> = [
@@ -148,7 +148,11 @@ public struct Sighting: Identifiable, Sendable {
         "S61", "S70", "S76", "S92", "UH1", "UH1Y", "V22",
     ]
 
-    public var label: String { callsign ?? registration ?? id.uppercased() }
+    /// What to write beside it. An address that starts with "~" is made up by the
+    /// feed for an aircraft that sends none of its own, so it is not a name.
+    public var label: String {
+        callsign ?? registration ?? (id.hasPrefix("~") ? typeCode ?? "No ID" : id.uppercased())
+    }
     public var lookDirection: String { Geometry.compassPoint(bearingDegrees) }
     /// Steep enough that you'd have to properly crane your neck.
     public var isOverhead: Bool { elevationDegrees >= 60 }

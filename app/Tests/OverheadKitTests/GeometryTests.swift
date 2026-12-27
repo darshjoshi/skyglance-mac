@@ -5,6 +5,18 @@ final class GeometryTests: XCTestCase {
     let observer = Coordinate(latitude: 51.0, longitude: 0.0)
     let kmPerDegreeLatitude = 111.195
 
+    func testAMadeUpAddressIsNotWrittenBesideAnAircraft() throws {
+        func label(_ json: String) throws -> String {
+            let aircraft = try JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))
+            return try XCTUnwrap(Sighting(aircraft: aircraft, observer: observer, sources: ["test"])).label
+        }
+        let place = "\"lat\":\(observer.latitude),\"lon\":\(observer.longitude),\"alt_baro\":3000"
+        XCTAssertEqual(try label("{\"hex\":\"~2acdf1\",\(place),\"t\":\"P28A\"}"), "P28A")
+        XCTAssertEqual(try label("{\"hex\":\"~2acdf1\",\(place)}"), "No ID")
+        XCTAssertEqual(try label("{\"hex\":\"a1b2c3\",\(place)}"), "A1B2C3")
+        XCTAssertEqual(try label("{\"hex\":\"~2acdf1\",\(place),\"r\":\"N123AB\"}"), "N123AB")
+    }
+
     /// Build a Sighting directly from synthetic values, bypassing the wire format.
     private func sighting(northKm: Double = 0, eastKm: Double = 0, altitudeFeet: Double,
                           speedKnots: Double? = nil, trackDegrees: Double? = nil,

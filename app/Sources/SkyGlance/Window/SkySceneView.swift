@@ -299,7 +299,11 @@ struct SkySceneView: View {
             .accessibilityLabel(s.spokenPlace)
             .position(p.point)
             .zIndex(p.id == selectedID ? 2 : (p.prominent ? 1 : 0))
-            .animation(.easeInOut(duration: 1), value: p.point)
+            // A mark steps to its new place when a poll lands; it does not glide
+            // there. Any glide, even of one mark, has SwiftUI redraw the whole sky
+            // sixty times a second, and a second of that after every three-second
+            // poll held 9 to 12% of a core for as long as the window was open.
+            // Changing the view still glides them, through the animation on `mode`.
         }
     }
 
