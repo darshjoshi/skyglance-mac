@@ -51,6 +51,9 @@ struct OnboardingView: View {
     @State private var lookup: Task<Void, Never>?
     @State private var town: CloudShape?
     @State private var acceptedSilence = false
+    @StateObject private var suggestions = PlaceSuggestions()
+    /// The text a picked suggestion put in the field, which is not to be searched for again.
+    @State private var pickedText: String?
 
     // Step 2: which way.
     @State private var facing = 120.0
@@ -130,7 +133,12 @@ struct OnboardingView: View {
         .foregroundStyle(Self.ink)
         .font(SkyFont.text(15))
         .environment(\.colorScheme, .dark)
-        .onChange(of: text) { _, _ in search() }
+        .onChange(of: text) { _, typed in
+            if typed == pickedText { return }
+            pickedText = nil
+            suggestions.look(for: typed)
+            search()
+        }
         // Closed partway by its red button: the saved spot is in use again.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
             if (note.object as? NSWindow)?.identifier?.rawValue.hasPrefix(SkyGlanceApp.onboardingWindowID) == true {
@@ -214,7 +222,15 @@ struct OnboardingView: View {
 
     @ViewBuilder private var overlay: some View {
         switch step {
-        case .view: arcPicker
+        case .view:
+            // On a real map of the spot once there is one; the dome before that.
+            if let spot = model.observer {
+                FacingMap(spot: spot, facing: $facing, width: $width)
+                    .frame(width: Self.stage.width, height: 440)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            } else {
+                arcPicker
+            }
         case .alerts: sampleCard
         case .finish: planesOverSkyline
         default: EmptyView()
@@ -361,6 +377,8 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         ZStack(alignment: .topLeading) {
+            Wordmark(height: 24)
+                .padding(.leading, 44).padding(.top, 46)
             Text("Look up.")
                 .font(SkyFont.headline(104))
                 .padding(.leading, 44).padding(.top, 396)
@@ -402,7 +420,7 @@ struct OnboardingView: View {
                         Spacer()
                         // Always within reach. With a place in the field the big button
                         // below gives way to the result, and this takes its place.
-                        if spot != nil || isSearching {
+                        if spot != nil || isSearching || showsSuggestions {
                             Button("Use my location") { text = ""; locate() }
                                 .buttonStyle(.plain).underline()
                                 .font(SkyFont.text(13, weight: .semibold))
@@ -417,8 +435,22 @@ struct OnboardingView: View {
                         .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.42), lineWidth: 1))
                         .padding(.top, 6)
-                        .onSubmit { if canContinue { choosePlace() } }
-                    if spot == nil, !isSearching {
+                        .onSubmit {
+                            if canContinue { choosePlace() }
+                            else if pickedText == nil, let first = suggestions.found.first { pick(first) }
+                        }
+                        // Offered above the field, where there is room, as they are typed for.
+                        .overlay(alignment: .top) {
+                            if showsSuggestions {
+                                suggestionList
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    // No height of its own, and its content hung from the
+                                    // bottom of that: the list grows upward from the field.
+                                    .frame(height: 0, alignment: .bottom)
+                                    .offset(y: -34)
+                            }
+                        }
+                    if spot == nil, !isSearching, !showsSuggestions {
                         Button { locate() } label: {
                             Text(locator.state == .asking ? "Finding you…" : "Use my location")
                                 .frame(maxWidth: .infinity)
@@ -440,6 +472,55 @@ struct OnboardingView: View {
             nextEnabled: wrongSign != nil || silent || canContinue || keepsSavedSpot)
     }
 
+    /// A list is up: names are being typed and none has been picked yet.
+    private var showsSuggestions: Bool { !suggestions.found.isEmpty && pickedText == nil }
+
+    private var suggestionList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(suggestions.found.enumerated()), id: \.offset) { index, suggestion in
+                Button { pick(suggestion) } label: {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(suggestion.title).font(SkyFont.text(14, weight: .semibold)).lineLimit(1)
+                        if !suggestion.subtitle.isEmpty {
+                            Text(suggestion.subtitle).font(SkyFont.text(12)).foregroundStyle(Self.mute).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .overlay(alignment: .top) { if index > 0 { Color.white.opacity(0.12).frame(height: 1) } }
+            }
+        }
+        .frame(width: 330)
+        .background(Color(hex: 0x101B3A), in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.3), lineWidth: 1))
+        .shadow(color: .black.opacity(0.45), radius: 12, y: 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Suggestions from Apple Maps")
+    }
+
+    /// The place picked from the list, exactly that one and not the first match
+    /// for its name.
+    private func pick(_ suggestion: MKLocalSearchCompletion) {
+        lookup?.cancel()
+        pickedText = suggestion.title
+        text = suggestion.title
+        suggestions.clear()
+        spot = nil; spotName = nil; coverage = nil; town = nil
+        notFound = false; acceptedSilence = false
+        isSearching = true
+        lookup = Task {
+            let item = try? await MKLocalSearch(request: MKLocalSearch.Request(completion: suggestion)).start().mapItems.first
+            guard !Task.isCancelled else { return }
+            isSearching = false
+            guard let item else { notFound = true; return }
+            let place = item.location.coordinate
+            found(Coordinate(latitude: place.latitude, longitude: place.longitude), name: Self.name(of: item))
+        }
+    }
+
     private var locationDenied: Bool {
         if case .failed = locator.state { return true }
         return false
@@ -457,6 +538,8 @@ struct OnboardingView: View {
     @ViewBuilder private var placeStatus: some View {
         if isSearching {
             Text("Looking for it…").foregroundStyle(Self.mute)
+        } else if spot == nil, showsSuggestions {
+            Text("Pick your place from the list, or keep typing.").foregroundStyle(Self.mute)
         } else if notFound {
             Text("Nothing by that name was found. Try a nearby town, or coordinates like 40.77, -74.02.")
                 .foregroundStyle(Self.mute).fixedSize(horizontal: false, vertical: true)
@@ -490,7 +573,9 @@ struct OnboardingView: View {
 
     private var view: some View {
         page(title: "Which way do you look?",
-             body: "Drag the light to match your window, balcony or garden. SkyGlance only points at planes you can really see.",
+             body: model.observer == nil
+                 ? "Drag the light to match your window, balcony or garden. SkyGlance only points at planes you can really see."
+                 : "Drag on the map toward what you see from your window, balcony or garden. SkyGlance only points at planes you can really see.",
              stepLabel: isEditing ? "" : "Step 2 of 4",
              right: {
                  VStack(alignment: .leading, spacing: 8) {
@@ -649,6 +734,12 @@ struct OnboardingView: View {
         lookup = Task {
             try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled else { return }
+            // With places to pick from, the choice is theirs. Taking the first
+            // match for a few typed letters put "Empire State" in another country.
+            guard suggestions.found.isEmpty else {
+                isSearching = false
+                return
+            }
             let request = MKLocalSearch.Request()
             request.naturalLanguageQuery = typed
             request.resultTypes = .address

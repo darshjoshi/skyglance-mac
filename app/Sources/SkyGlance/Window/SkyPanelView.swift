@@ -285,10 +285,14 @@ struct SkyPanelView: View {
                 }
                 .buttonStyle(.plain)
             }
-            Text("Positions from \(model.sources.isEmpty ? "adsb.fi and adsb.lol" : model.sources.joined(separator: " and "))"
-                 + (model.surroundings == nil ? "" : ". Skyline © OpenStreetMap contributors, Overture Maps Foundation"))
-                .font(SkyFont.text(11))
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .bottom, spacing: 10) {
+                Text("Positions from \(model.sources.isEmpty ? "adsb.fi and adsb.lol" : model.sources.joined(separator: " and "))"
+                     + (model.surroundings == nil ? "" : ". Skyline © OpenStreetMap contributors, Overture Maps Foundation"))
+                    .font(SkyFont.text(11))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Wordmark(height: 11, ink: theme.ink, pupil: theme.ground)
+            }
         }
         .font(SkyFont.caption)
         .foregroundStyle(theme.mute)

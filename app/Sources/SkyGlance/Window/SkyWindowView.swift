@@ -57,6 +57,12 @@ struct SkyWindowView: View {
                     .frame(width: mode == .map ? 1040 : 640, height: mode == .map ? 360 : 230)
                     .opacity(mode == .horizon ? 0 : 1)
                     .allowsHitTesting(false)
+                // Beside the window's three buttons, where a title would be.
+                Wordmark(height: 13)
+                    .opacity(0.92)
+                    .shadow(color: Color(hex: 0x070D1F).opacity(0.45), radius: 4, y: 1)
+                    .padding(.leading, 84).padding(.top, 12)
+                    .allowsHitTesting(false)
                 headline(subject)
                 controls
             }

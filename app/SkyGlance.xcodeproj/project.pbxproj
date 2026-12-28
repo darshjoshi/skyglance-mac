@@ -12,6 +12,7 @@
 		0E049952D9310997A4E6EC3C /* FlightPopupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A4A4A665918B2A91C0D63ED /* FlightPopupView.swift */; };
 		1C89FB075762697E4F400C5F /* DataSourcesSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 735971E45DE500A014857F5C /* DataSourcesSheet.swift */; };
 		1D5ABE162459D58F6E314217 /* Fonts in Resources */ = {isa = PBXBuildFile; fileRef = 8F4475C8B0646620C0B60A9A /* Fonts */; };
+		1E2000BD807A535A73AAA438 /* OnboardingMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E56C057425928E14B5CE7B0 /* OnboardingMap.swift */; };
 		33D902FC9BCC27F4A143FAA3 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A498A18D7D911150D2D037C4 /* SettingsView.swift */; };
 		38E4A171FB69F8BF9B3909CE /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1175DE664AAB3B3AF28BCE4C /* Theme.swift */; };
 		3B37529865CEA7C08277A670 /* OneShotLocation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F25A5056660F2E91A040F6C /* OneShotLocation.swift */; };
@@ -75,6 +76,7 @@
 		2BB2613E8C117FE0F0941586 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = AppIcon.icns; sourceTree = "<group>"; };
 		3A4A4A665918B2A91C0D63ED /* FlightPopupView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlightPopupView.swift; sourceTree = "<group>"; };
 		3E30B8ACD9EE855658CA2CC7 /* PointCloudView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PointCloudView.swift; sourceTree = "<group>"; };
+		4E56C057425928E14B5CE7B0 /* OnboardingMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingMap.swift; sourceTree = "<group>"; };
 		4F25A5056660F2E91A040F6C /* OneShotLocation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OneShotLocation.swift; sourceTree = "<group>"; };
 		500DF030D070982A1845ADF7 /* SkyGlance.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = SkyGlance.icon; sourceTree = "<group>"; };
 		55D3B5552F989AB68A3D7454 /* SkyModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkyModel.swift; sourceTree = "<group>"; };
@@ -231,6 +233,7 @@
 		C5FE89BAC705D9DDD53D58AB /* Onboarding */ = {
 			isa = PBXGroup;
 			children = (
+				4E56C057425928E14B5CE7B0 /* OnboardingMap.swift */,
 				90D6CD65879A160BE066416A /* OnboardingView.swift */,
 				4F25A5056660F2E91A040F6C /* OneShotLocation.swift */,
 			);
@@ -395,6 +398,7 @@
 				0E049952D9310997A4E6EC3C /* FlightPopupView.swift in Sources */,
 				052B62D3ABF89EF35D4EA136 /* GalleryView.swift in Sources */,
 				D27C12B8490A9FCD9C73AE55 /* LogbookView.swift in Sources */,
+				1E2000BD807A535A73AAA438 /* OnboardingMap.swift in Sources */,
 				EE83000589DE23F511B57705 /* OnboardingView.swift in Sources */,
 				3B37529865CEA7C08277A670 /* OneShotLocation.swift in Sources */,
 				C9D01557D327CE38DD1D1DF7 /* PlaneMark.swift in Sources */,
