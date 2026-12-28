@@ -29,8 +29,35 @@ final class AgentDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    /// In the Dock while one of its windows is open, like any app with a window,
+    /// and only in the menu bar once the last of them is closed.
+    @MainActor
+    static func showInDockWhileAWindowIsOpen() {
+        guard !CommandLine.arguments.contains("--window-shot") else { return }
+        let ids = [SkyGlanceApp.skyWindowID, SkyGlanceApp.settingsWindowID,
+                   SkyGlanceApp.onboardingWindowID, SkyGlanceApp.logbookWindowID]
+        let open = NSApp.windows.contains { window in
+            guard window.isVisible, let id = window.identifier?.rawValue else { return false }
+            return ids.contains { id.hasPrefix($0) }
+        }
+        let wanted: NSApplication.ActivationPolicy = open ? .regular : .accessory
+        if NSApp.activationPolicy() != wanted { NSApp.setActivationPolicy(wanted) }
+    }
+
+    private var windowWatchers: [NSObjectProtocol] = []
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        // After the event, not during it: a window that is closing still counts as
+        // open while its "will close" is being sent.
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification,
+                     NSWindow.didChangeOcclusionStateNotification] {
+            windowWatchers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    MainActor.assumeIsolated { Self.showInDockWhileAWindowIsOpen() }
+                }
+            })
+        }
         // Only readable here: the launch event is gone once this returns.
         let launch = NSAppleEventManager.shared().currentAppleEvent
         Self.launchedAtLogin = launch?.eventID == AEEventID(kAEOpenApplication)

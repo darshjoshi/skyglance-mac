@@ -45,6 +45,7 @@ struct PointCloudView: NSViewRepresentable {
         // often than anything changes, and a redraw on every call kept the view
         // drawing a still cloud for a fifth of a processor core.
         let renderer = context.coordinator
+        renderer.observe()
         renderer.colours = colours.map(SIMD4<Float>.init(premultiplied:))
         renderer.spin = spin
         renderer.tilt = Float(tilt)
@@ -78,6 +79,9 @@ private struct CloudUniforms {
     var padding: (Float, Float) = (0, 0)
 }
 
+/// Test switch: SKYGLANCE_CLOUD_LOG=1 logs what the point clouds draw.
+func cloudTrace(_ m: @autoclosure () -> String) { if ProcessInfo.processInfo.environment["SKYGLANCE_CLOUD_LOG"] != nil { NSLog("CLOUD %@", m()) } }
+
 @MainActor
 final class CloudRenderer: NSObject, MTKViewDelegate {
     var colours: [SIMD4<Float>] = Array(repeating: SIMD4(1, 1, 1, 1), count: 4) {
@@ -108,6 +112,7 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     func attach(to view: MTKView) {
+        cloudTrace("attach")
         self.view = view
         guard let device = view.device else { return }   // no GPU: the view stays empty
         queue = device.makeCommandQueue()
@@ -115,13 +120,26 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
         // Drawn on request until something moves.
         view.isPaused = true
         view.enableSetNeedsDisplay = true
+        observe()
+    }
 
+    /// Listens for the moments a still cloud has to be drawn again. Called again
+    /// from every update, because a window that was closed and opened again keeps
+    /// its view but has had these taken away.
+    func observe() {
+        guard observers.isEmpty else { return }
         let centre = NotificationCenter.default
         let wakeUp: @Sendable (Notification) -> Void = { [weak self] _ in
-            Task { @MainActor in self?.wake(); self?.redraw() }
+            Task { @MainActor in self?.missedFrames = 0; self?.restartIfStalled(); self?.wake(); self?.redraw() }
         }
         observers = [
             centre.addObserver(forName: NSWindow.didChangeOcclusionStateNotification, object: nil, queue: .main, using: wakeUp),
+            // A window opened again after being closed. Its cloud was given its shape
+            // while there was nothing to draw on, and was left blank: the skyline was
+            // missing from the window that opens after the welcome.
+            centre.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main, using: wakeUp),
+            centre.addObserver(forName: NSWindow.didBecomeMainNotification, object: nil, queue: .main, using: wakeUp),
+            centre.addObserver(forName: NSWindow.didExposeNotification, object: nil, queue: .main, using: wakeUp),
             centre.addObserver(forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main, using: wakeUp),
             NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil, queue: .main, using: wakeUp),
@@ -129,15 +147,19 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
     }
 
     func detach() {
+        cloudTrace("detach")
         observers.forEach { NotificationCenter.default.removeObserver($0)
                             NSWorkspace.shared.notificationCenter.removeObserver($0) }
         observers = []
+        handTimer?.invalidate()
+        handTimer = nil
         view?.isPaused = true
     }
 
     /// Travel to `shape`, starting from wherever the points are right now.
     func show(_ shape: CloudShape) {
         guard shape != current, let device = view?.device, shape.count > 0 else { return }
+        cloudTrace("show count=\(shape.count) hadCurrent=\(current != nil) window=\(view?.window != nil)")
         let length = MemoryLayout<SIMD4<Float>>.stride * shape.count
         let destination = device.makeBuffer(bytes: shape.points, length: length, options: .storageModeShared)
 
@@ -188,21 +210,69 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
         let moving = visible && (isTravelling || isSpinning)
         let rate = ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 60
         if view.preferredFramesPerSecond != rate { view.preferredFramesPerSecond = rate }
+        if isHandDriven {
+            if moving, handTimer == nil {
+                lastFrame = CACurrentMediaTime()
+                handTimer = Timer.scheduledTimer(withTimeInterval: 1 / Double(rate), repeats: true) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.view?.draw() }
+                }
+            } else if !moving, handTimer != nil {
+                handTimer?.invalidate()
+                handTimer = nil
+            }
+            return
+        }
         guard moving == view.isPaused else { return }
         if moving {
             lastFrame = CACurrentMediaTime()
             view.enableSetNeedsDisplay = false
             view.isPaused = false
+            checkItRuns()
         } else {
             view.isPaused = true
             view.enableSetNeedsDisplay = true
         }
     }
 
+    /// A view told to run, in a window that was closed when it was made, can go on
+    /// drawing nothing: its timer never starts. That left the sky window blank
+    /// after the welcome. So a running view is checked for frames, and one that
+    /// has drawn none is stopped and drawn by hand, at rest on its shape.
+    private func checkItRuns() {
+        let before = framesDrawn
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, let view = self.view, !view.isPaused, self.framesDrawn == before else { return }
+            cloudTrace("stalled, drawn by hand")
+            view.isPaused = true
+            view.enableSetNeedsDisplay = true
+            self.isHandDriven = true
+            self.wake()
+            view.draw()
+        }
+    }
+
+    /// Set once the view's own timer has been found dead. From then on this
+    /// draws the frames itself while something moves, at the same rate.
+    private var isHandDriven = false
+    private var handTimer: Timer?
+    private var isRunning: Bool { view?.isPaused == false || handTimer != nil }
+
+    /// The window is back: a view that stalled while it was away starts over.
+    private func restartIfStalled() {
+        guard let view, !view.isPaused else { return }
+        view.isPaused = true
+        view.enableSetNeedsDisplay = true
+    }
+
     /// Draw one frame of a cloud that is holding still. A running view draws anyway.
     private func redraw() {
         guard let view, view.isPaused else { return }
-        view.needsDisplay = true
+        if isHandDriven {
+            // Not from inside a frame that is being drawn.
+            if handTimer == nil { DispatchQueue.main.async { [weak view] in view?.draw() } }
+        } else {
+            view.needsDisplay = true
+        }
     }
 
     nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {
@@ -213,20 +283,34 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
         MainActor.assumeIsolated { render(in: view) }
     }
 
+    /// How often in a row a frame was asked for and could not be drawn.
+    private var missedFrames = 0
+
     private func render(in view: MTKView) {
-        guard let queue, let pipeline, let from, let to, let current,
-              let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
+        guard let queue, let pipeline, let from, let to, let current else { return }
+        guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
               let commands = queue.makeCommandBuffer(),
-              let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
+              let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else {
+            // Nothing to draw on yet: the window is closed or still opening. A still
+            // cloud asks for one frame only, so without asking again it stays blank
+            // for good. Tried a few times a second, for half a minute at most.
+            guard missedFrames < 120 else { return }
+            cloudTrace("miss \(missedFrames) size=\(view.drawableSize)")
+            missedFrames += 1
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.redraw() }
+            return
+        }
+        missedFrames = 0
+        cloudTrace("drawn size=\(view.drawableSize) paused=\(view.isPaused) count=\(current.count) win=\(view.window?.title ?? "-")")
 
         let now = CACurrentMediaTime()
-        if isSpinning, !view.isPaused { yaw += Float(spin * min(0.1, now - lastFrame)) }
+        if isSpinning, isRunning { yaw += Float(spin * min(0.1, now - lastFrame)) }
         lastFrame = now
 
         // A view that is not running has nowhere to travel: it is at rest, or its
         // window is covered. Either way it shows where the points are going, so a
         // shape that arrives while the window is hidden is there when it is seen.
-        var t = view.isPaused ? 1 : blend(at: now), alpha: Float = 1
+        var t = isRunning ? blend(at: now) : 1, alpha: Float = 1
         if !isSpinning, yawAtDeparture != 0 || yaw != 0 {
             yaw = yawAtDeparture * (1 - t)
             if t >= 1 { yawAtDeparture = 0 }
@@ -255,7 +339,7 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
 
         // The morph has landed and nothing spins: stop asking for frames.
         // One more frame once stopped, so the cloud rests exactly on its shape.
-        if !view.isPaused, !isTravelling, !isSpinning { wake(); redraw() }
+        if isRunning, !isTravelling, !isSpinning { wake(); redraw() }
     }
 
     // MARK: - Shader

@@ -155,6 +155,16 @@ struct OnboardingView: View {
             }
             // A first run offers it switched on. A replay shows what is set.
             opensAtLogin = isReplay ? model.launchesAtLogin : true
+            #if DEBUG
+            // Test switch: SKYGLANCE_TEST_FINISH_AFTER=<seconds> keeps the saved spot and
+            // presses the last button by itself, for trying what follows the welcome.
+            if let wait = ProcessInfo.processInfo.environment["SKYGLANCE_TEST_FINISH_AFTER"].flatMap(Double.init) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                    model.releaseWelcomeHold()
+                    onDone()
+                }
+            }
+            #endif
         }
     }
 
