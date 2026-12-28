@@ -1,5 +1,6 @@
 import AppKit
 import OverheadKit
+import CoreLocation
 import SwiftUI
 
 /// SwiftUI's App lifecycle installs a full main menu (Edit/View/Window/Help) and
@@ -189,6 +190,13 @@ enum Entry {
                 """.utf8))
             exit(1)
         }
+        // `--location-status` says what macOS has decided about this app's location
+        // and exits: 0 not asked yet, 1 restricted, 2 denied, 3 or 4 allowed.
+        if CommandLine.arguments.contains("--location-status") {
+            print("location services on: \(CLLocationManager.locationServicesEnabled()), "
+                  + "decision: \(CLLocationManager().authorizationStatus.rawValue)")
+            exit(0)
+        }
         guard !anotherCopyIsRunning() else { exit(0) }
         SkyGlanceApp.main()
     }
@@ -332,6 +340,9 @@ struct SkyGlanceApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+        // The app decides at launch whether to show this. Put back by macOS as well,
+        // it stood beside the welcome, which is meant to be the only window.
+        .restorationBehavior(.disabled)
         .commands {
             // Settings where every Mac app keeps them: the app menu, Command-comma.
             CommandGroup(replacing: .appSettings) {
@@ -357,7 +368,15 @@ struct SkyGlanceApp: App {
         NSApp.activate(ignoringOtherApps: true)
         // The sky window is the larger of the two and opens in the same place. One
         // that macOS put back from the last run would cover the welcome whole.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Self.raiseWelcome() }
+        // The welcome is the only window until it is finished, as on a first run.
+        // Finishing it opens the sky window again.
+        dismissWindow(id: Self.skyWindowID)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            for window in NSApp.windows where window.identifier?.rawValue.hasPrefix(Self.skyWindowID) == true {
+                window.close()
+            }
+            Self.raiseWelcome()
+        }
     }
 
     /// Brings an open welcome to the front. False when there is none.

@@ -64,7 +64,6 @@ struct OnboardingView: View {
     /// it, or closing it partway, leaves the saved spot and settings as they were;
     /// only something changed on a screen is saved.
     @State private var isReplay = false
-    @State private var textAtStart: String?
 
     init(model: SkyModel, startAt: Step = .welcome, isEditing: Bool = false, onDone: @escaping () -> Void) {
         self.model = model
@@ -135,11 +134,14 @@ struct OnboardingView: View {
         .onAppear {
             if let asked = Self.textToTry {
                 text = asked
-            } else if let known = model.observer, text.isEmpty {
+            } else if isEditing, let known = model.observer, text.isEmpty {
+                // Changing the spot from Settings starts from the one that is saved.
                 text = LocationInput.format(known)
             }
+            // A replay starts as a first run does, with an empty field and the
+            // location button, so the whole of it can be tried. The saved spot
+            // stays as it is until a new one is chosen.
             isReplay = model.isConfigured && !isEditing
-            if isReplay { textAtStart = text }
             let saved = model.viewingProfile
             if saved.bearingHalfWidth < 180 {
                 facing = saved.bearingCenter
@@ -379,7 +381,18 @@ struct OnboardingView: View {
             stepLabel: isEditing ? "" : "Step 1 of 4",
             right: {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Place or coordinates").font(SkyFont.text(13, weight: .semibold))
+                    HStack {
+                        Text("Place or coordinates").font(SkyFont.text(13, weight: .semibold))
+                        Spacer()
+                        // Always within reach. With a place in the field the big button
+                        // below gives way to the result, and this takes its place.
+                        if spot != nil || isSearching {
+                            Button("Use my location") { text = ""; locate() }
+                                .buttonStyle(.plain).underline()
+                                .font(SkyFont.text(13, weight: .semibold))
+                                .foregroundStyle(SkyTheme.amber)
+                        }
+                    }
                     TextField("Weehawken, New Jersey", text: $text)
                         .textFieldStyle(.plain)
                         .font(SkyFont.text(15))
@@ -405,8 +418,10 @@ struct OnboardingView: View {
                 : silent ? ("Use it anyway", { acceptedSilence = true; choosePlace() })
                 : isEditing ? ("Cancel", { onDone() }) : ("Back", { go(.welcome) }),
             next: wrongSign.map { fixed in ("Use \(LocationInput.format(fixed))", { text = LocationInput.format(fixed) }) }
-                ?? (silent ? ("Choose another place", { text = "" }) : ("This is my spot", { choosePlace() })),
-            nextEnabled: wrongSign != nil || silent || canContinue)
+                ?? (silent ? ("Choose another place", { text = "" })
+                    : keepsSavedSpot ? ("Keep my saved spot", { go(.view) })
+                    : ("This is my spot", { choosePlace() })),
+            nextEnabled: wrongSign != nil || silent || canContinue || keepsSavedSpot)
     }
 
     private var locationDenied: Bool {
@@ -415,6 +430,13 @@ struct OnboardingView: View {
     }
 
     private var canContinue: Bool { spot != nil && !isSearching }
+
+    /// In a replay, with nothing typed and nothing found: the way on without
+    /// choosing a place again.
+    private var keepsSavedSpot: Bool {
+        isReplay && spot == nil && !isSearching
+            && text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && locator.state != .asking
+    }
 
     @ViewBuilder private var placeStatus: some View {
         if isSearching {
@@ -662,8 +684,6 @@ struct OnboardingView: View {
     /// show its real sky.
     private func choosePlace() {
         guard let spot else { return }
-        // The saved spot, untouched: typed back in it would come out rounded.
-        if isReplay, text == textAtStart { go(.view); return }
         model.observer = spot
         model.spotName = spotName
         if isEditing { onDone() } else { go(.view) }
