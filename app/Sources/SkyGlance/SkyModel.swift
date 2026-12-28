@@ -204,6 +204,9 @@ final class SkyModel: ObservableObject {
         // see one kilometre reading before the first poll replaced it.
         Distance.unit = distanceUnit
         openLogbook(at: Self.logbookURL)
+        // Decided before the first request, so that a welcome asked for by name
+        // never shows a count from the saved spot, not even for a moment.
+        if CommandLine.arguments.contains("--welcome") { isHeldForWelcome = hasSavedSpot }
         // Polling must begin with the model, not when the panel is first opened.
         // With .menuBarExtraStyle(.window) the content view is only instantiated
         // on open, so anything started from it would never run in the background
@@ -289,7 +292,7 @@ final class SkyModel: ObservableObject {
     /// What the user called their spot when they found it by name. Only a label:
     /// nothing is looked up from it again.
     var spotName: String? {
-        get { previewCoordinate == nil ? UserDefaults.standard.string(forKey: "spotName") : nil }
+        get { previewCoordinate == nil && !isHeldForWelcome ? UserDefaults.standard.string(forKey: "spotName") : nil }
         set {
             guard previewCoordinate == nil else { return }
             UserDefaults.standard.set(newValue, forKey: "spotName")
@@ -303,6 +306,50 @@ final class SkyModel: ObservableObject {
     var observer: Coordinate? {
         get {
             if let previewCoordinate { return previewCoordinate }
+            // A welcome being replayed has not been told where anyone is yet.
+            return isHeldForWelcome ? nil : savedObserver
+        }
+        set {
+            guard let newValue else { return }
+            isHeldForWelcome = false
+            savedObserver = newValue
+        }
+    }
+
+    /// While the welcome is replayed on a Mac that is already set up, the app
+    /// behaves as it does on a first run: it has no place, so it asks for no
+    /// aircraft, counts nothing in the menu bar and alerts about nothing. The
+    /// saved spot is not touched. It is in use again the moment it is kept, a new
+    /// one is chosen, or the welcome is closed, and after quitting partway,
+    /// because this is never written down.
+    @Published private(set) var isHeldForWelcome = false
+
+    var hasSavedSpot: Bool { savedObserver != nil }
+
+    func holdForWelcome() {
+        guard !isHeldForWelcome, previewCoordinate == nil, hasSavedSpot else { return }
+        closeOpenPasses()
+        isHeldForWelcome = true
+        pollTask?.cancel()
+        pollTask = nil
+        overhead = []; inbound = []; nearest = []; domeContents = []
+        best = nil; totalCount = 0; sources = []; conditions = nil
+        isStale = false; error = nil; lastUpdate = nil
+        selectedID = nil; detail = nil
+        history.removeAll()
+        // The widget and the Shortcuts actions read this, and would go on
+        // naming the last aircraft seen from the saved spot.
+        shareWithWidgets()
+    }
+
+    func releaseWelcomeHold() {
+        guard isHeldForWelcome else { return }
+        isHeldForWelcome = false
+        restart()
+    }
+
+    private var savedObserver: Coordinate? {
+        get {
             let d = UserDefaults.standard
             // `object(forKey:)` rather than `double(forKey:)` — the latter returns
             // 0 for a missing key, and 0,0 is a real place in the Atlantic.

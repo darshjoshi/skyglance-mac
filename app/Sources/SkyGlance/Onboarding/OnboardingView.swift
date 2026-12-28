@@ -131,6 +131,12 @@ struct OnboardingView: View {
         .font(SkyFont.text(15))
         .environment(\.colorScheme, .dark)
         .onChange(of: text) { _, _ in search() }
+        // Closed partway by its red button: the saved spot is in use again.
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { note in
+            if (note.object as? NSWindow)?.identifier?.rawValue.hasPrefix(SkyGlanceApp.onboardingWindowID) == true {
+                model.releaseWelcomeHold()
+            }
+        }
         .onAppear {
             if let asked = Self.textToTry {
                 text = asked
@@ -141,7 +147,7 @@ struct OnboardingView: View {
             // A replay starts as a first run does, with an empty field and the
             // location button, so the whole of it can be tried. The saved spot
             // stays as it is until a new one is chosen.
-            isReplay = model.isConfigured && !isEditing
+            isReplay = (model.isConfigured || model.isHeldForWelcome) && !isEditing
             let saved = model.viewingProfile
             if saved.bearingHalfWidth < 180 {
                 facing = saved.bearingCenter
@@ -419,7 +425,7 @@ struct OnboardingView: View {
                 : isEditing ? ("Cancel", { onDone() }) : ("Back", { go(.welcome) }),
             next: wrongSign.map { fixed in ("Use \(LocationInput.format(fixed))", { text = LocationInput.format(fixed) }) }
                 ?? (silent ? ("Choose another place", { text = "" })
-                    : keepsSavedSpot ? ("Keep my saved spot", { go(.view) })
+                    : keepsSavedSpot ? ("Keep my saved spot", { model.releaseWelcomeHold(); go(.view) })
                     : ("This is my spot", { choosePlace() })),
             nextEnabled: wrongSign != nil || silent || canContinue || keepsSavedSpot)
     }

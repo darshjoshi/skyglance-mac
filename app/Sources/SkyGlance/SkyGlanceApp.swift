@@ -254,6 +254,17 @@ struct SkyGlanceApp: App {
             // .window style defers until first click), so it is the only reliable
             // place to notice that setup has never been done.
             Text("✈ \(model.menuBarText)")
+                // Test switch: SKYGLANCE_LABEL_LOG=<file> keeps a line for every
+                // text the menu bar shows, which nothing outside the app can read.
+                .onChange(of: model.menuBarText, initial: true) { _, text in
+                    guard let path = ProcessInfo.processInfo.environment["SKYGLANCE_LABEL_LOG"],
+                          let line = "\(Int(Date().timeIntervalSince1970)) \(text)\n".data(using: .utf8) else { return }
+                    if let file = FileHandle(forWritingAtPath: path) {
+                        file.seekToEndOfFile(); file.write(line); try? file.close()
+                    } else {
+                        FileManager.default.createFile(atPath: path, contents: line)
+                    }
+                }
                 .onChange(of: model.lastUpdate) { WindowShot.cardIfAsked(model) }
                 .onReceive(NotificationCenter.default.publisher(
                     for: NSApplication.willTerminateNotification)) { _ in
@@ -271,7 +282,7 @@ struct SkyGlanceApp: App {
                     } else if CommandLine.arguments.contains("--settings") {
                         openWindow(id: Self.settingsWindowID)
                         NSApp.activate(ignoringOtherApps: true)
-                    } else if CommandLine.arguments.contains("--welcome"), model.isConfigured {
+                    } else if CommandLine.arguments.contains("--welcome"), model.hasSavedSpot {
                         // Asked for by name: `open SkyGlance.app --args --welcome`.
                         replayWelcome()
                     } else if Self.isFirstRunOfThisTestBuild(), model.isConfigured, !AgentDelegate.launchedAtLogin {
@@ -363,6 +374,8 @@ struct SkyGlanceApp: App {
     /// up. It starts from what is saved and saves only what is changed in it.
     @MainActor
     private func replayWelcome() {
+        // Nothing acts on the saved spot while the welcome asks for one.
+        model.holdForWelcome()
         route.open(at: .welcome, editing: false)
         openWindow(id: Self.onboardingWindowID)
         NSApp.activate(ignoringOtherApps: true)
@@ -414,6 +427,8 @@ struct SkyGlanceApp: App {
         // and the welcome is what it is showing. Opening the sky window here laid
         // it over the smaller welcome, which then could not be found at all.
         if Self.raiseWelcome() { return }
+        // Held for a welcome whose window has gone: there is nothing left to wait for.
+        model.releaseWelcomeHold()
         openWindow(id: model.isConfigured ? Self.skyWindowID : Self.onboardingWindowID)
         // The app is .accessory, so the window opens behind everything else without this.
         NSApp.activate(ignoringOtherApps: true)
