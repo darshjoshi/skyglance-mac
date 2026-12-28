@@ -74,6 +74,9 @@ targets:
     entitlements:
       path: Config/App.entitlements
       properties:
+        # With the hardened runtime on, macOS refuses the location to an app that
+        # does not claim it, however the permission prompt was answered.
+        com.apple.security.personal-information.location: true
         com.apple.security.application-groups:
           - $(SKYGLANCE_APP_GROUP)
   SkyGlanceWidget:

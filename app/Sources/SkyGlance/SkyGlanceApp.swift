@@ -263,6 +263,9 @@ struct SkyGlanceApp: App {
                     } else if CommandLine.arguments.contains("--settings") {
                         openWindow(id: Self.settingsWindowID)
                         NSApp.activate(ignoringOtherApps: true)
+                    } else if CommandLine.arguments.contains("--welcome"), model.isConfigured {
+                        // Asked for by name: `open SkyGlance.app --args --welcome`.
+                        replayWelcome()
                     } else if Self.isFirstRunOfThisTestBuild(), model.isConfigured, !AgentDelegate.launchedAtLogin {
                         // A test build is opened to be looked at, and the welcome is
                         // the one part a set-up Mac would otherwise never show again.
