@@ -224,7 +224,7 @@ enum Entry {
         alert.informativeText = """
             Another copy is running from \
             \(existing.bundleURL?.path ?? "an unknown location").
-            Look for the ✈ in your menu bar.
+            Look for the two eyes in your menu bar.
 
             Quit that one first if you meant to run this copy instead.
             """
@@ -253,7 +253,16 @@ struct SkyGlanceApp: App {
             // The label is instantiated at launch (unlike the panel content, which
             // .window style defers until first click), so it is the only reliable
             // place to notice that setup has never been done.
-            Text("✈ \(model.menuBarText)")
+            // The two eyes, in one colour that macOS turns black or white, then
+            // the count. Without the picture file it falls back to the old plane.
+            HStack(spacing: 4) {
+                if let mark = Self.menuBarMark {
+                    Image(nsImage: mark).accessibilityLabel("SkyGlance")
+                    Text(model.menuBarText)
+                } else {
+                    Text("✈ \(model.menuBarText)")
+                }
+            }
                 // Test switch: SKYGLANCE_LABEL_LOG=<file> keeps a line for every
                 // text the menu bar shows, which nothing outside the app can read.
                 .onChange(of: model.menuBarText, initial: true) { _, text in
@@ -420,6 +429,13 @@ struct SkyGlanceApp: App {
         return false
         #endif
     }
+
+    /// 24 x 18 pt, with a second drawing for Retina screens beside it.
+    static let menuBarMark: NSImage? = {
+        guard let image = NSImage(named: "SkyGlanceMenuTemplate") else { return nil }
+        image.isTemplate = true
+        return image
+    }()
 
     @MainActor
     private func showWindow() {

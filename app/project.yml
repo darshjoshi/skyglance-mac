@@ -44,6 +44,15 @@ targets:
         buildPhase: resources
       - path: AppIcon.icns
         buildPhase: resources
+      # The layered icon, from which macOS 26 makes its light, dark, tinted and
+      # clear versions. AppIcon.icns stays for anything that reads the old format.
+      - path: SkyGlance.icon
+        type: file
+        buildPhase: resources
+      - path: Resources/MenuBar/SkyGlanceMenuTemplate.png
+        buildPhase: resources
+      - path: Resources/MenuBar/SkyGlanceMenuTemplate@2x.png
+        buildPhase: resources
     dependencies:
       - package: SkyGlancePackage
         product: OverheadKit
@@ -54,6 +63,7 @@ targets:
       base:
         PRODUCT_NAME: SkyGlance
         PRODUCT_BUNDLE_IDENTIFIER: $(SKYGLANCE_BUNDLE_ID)
+        ASSETCATALOG_COMPILER_APPICON_NAME: SkyGlance
     info:
       path: Config/App-Info.plist
       properties:
