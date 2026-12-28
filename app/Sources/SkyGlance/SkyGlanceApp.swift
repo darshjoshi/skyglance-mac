@@ -302,6 +302,9 @@ struct SkyGlanceApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         .defaultPosition(.center)
+        // Not put back at the next launch. A welcome left open when the app quit
+        // came back by itself, on a Mac that had long since been set up.
+        .restorationBehavior(.disabled)
 
         Window("SkyGlance Settings", id: SkyGlanceApp.settingsWindowID) {
             SettingsView(model: model) { step in
@@ -349,6 +352,20 @@ struct SkyGlanceApp: App {
         route.open(at: .welcome, editing: false)
         openWindow(id: Self.onboardingWindowID)
         NSApp.activate(ignoringOtherApps: true)
+        // The sky window is the larger of the two and opens in the same place. One
+        // that macOS put back from the last run would cover the welcome whole.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { Self.raiseWelcome() }
+    }
+
+    /// Brings an open welcome to the front. False when there is none.
+    @MainActor @discardableResult
+    private static func raiseWelcome() -> Bool {
+        guard let welcome = NSApp.windows.first(where: {
+            $0.isVisible && $0.identifier?.rawValue.hasPrefix(onboardingWindowID) == true
+        }) else { return false }
+        welcome.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        return true
     }
 
     /// True once for each new debug build, told apart by when it was built. Never
@@ -371,6 +388,10 @@ struct SkyGlanceApp: App {
 
     @MainActor
     private func showWindow() {
+        // Opening the app again while the welcome is up means "show me the app",
+        // and the welcome is what it is showing. Opening the sky window here laid
+        // it over the smaller welcome, which then could not be found at all.
+        if Self.raiseWelcome() { return }
         openWindow(id: model.isConfigured ? Self.skyWindowID : Self.onboardingWindowID)
         // The app is .accessory, so the window opens behind everything else without this.
         NSApp.activate(ignoringOtherApps: true)
