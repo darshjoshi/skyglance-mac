@@ -380,6 +380,30 @@ final class SkyModel: ObservableObject {
 
     var isConfigured: Bool { observer != nil }
 
+    /// How far out aircraft are asked for, in nautical miles, the unit the feeds
+    /// take. Sixty covers everything that can be seen from one spot and most of
+    /// what is on its way. Somewhere remote may have nothing that near, so it can
+    /// be widened, up to the 250 the feeds will answer for, or narrowed.
+    static let searchRadii = [25, 40, 60, 100, 150, 250]
+    static let usualSearchRadius = 60
+
+    var searchRadius: Int {
+        get {
+            let saved = UserDefaults.standard.integer(forKey: "searchRadiusNM")
+            return saved > 0 ? min(250, max(10, saved)) : Self.usualSearchRadius
+        }
+        set {
+            guard newValue != searchRadius else { return }
+            objectWillChange.send()
+            UserDefaults.standard.set(min(250, max(10, newValue)), forKey: "searchRadiusNM")
+            // What is on screen was counted over the old distance.
+            lastUpdate = nil
+            restart()
+        }
+    }
+
+    var searchRadiusKm: Double { Double(searchRadius) * 1.852 }
+
     /// Where the user probably meant, when an empty sky is best explained by a
     /// missing minus sign. Only once a poll has really come back with nothing.
     var likelyIntendedObserver: Coordinate? {
@@ -462,7 +486,7 @@ final class SkyModel: ObservableObject {
             let loaded = await self.enrichment.detail(hex: id,
                                                       callsign: sighting.callsign,
                                                       registration: sighting.registration,
-                                                      near: self.observer)
+                                                      seen: sighting.seen)
             // Discard if the user moved on while this was in flight.
             guard self.selectedID == id else { return }
             self.detail = loaded
@@ -545,7 +569,7 @@ final class SkyModel: ObservableObject {
         // is worse than saying nothing. `classify` applies the same rule to a
         // stale fallback, which is the saved location's sky wearing no error.
         return Coverage.classify(await client.snapshot(around: coordinate,
-                                                       radiusNauticalMiles: 60))
+                                                       radiusNauticalMiles: searchRadius))
     }
 
     /// The coverage already known for the saved location, or nil if there is no
@@ -598,23 +622,49 @@ final class SkyModel: ObservableObject {
         }
     }
 
+    /// The buildings could not be fetched, as opposed to not having arrived yet.
+    @Published private(set) var buildingsFailed = false
+    private var buildingsTries = 0
+
+    /// Why the skyline is a stand-in, when it is. Nil when the skyline is drawn.
+    /// An empty horizon with no word about it reads as a broken view.
+    var buildingsNote: String? {
+        guard isConfigured else { return nil }
+        if let surroundings {
+            return surroundings.hasSkyline ? nil
+                : "No building heights are mapped around here. This skyline is a stand-in, not your view."
+        }
+        return buildingsFailed
+            ? "The buildings around you could not be loaded, so this skyline is a stand-in. Trying again shortly."
+            : "Loading the buildings around you…"
+    }
+
     private func loadSurroundings(around coordinate: Coordinate, keepingOld: Bool = false) {
         guard coordinate != surroundingsSpot else { return }
         surroundingsSpot = coordinate
         surroundingsTask?.cancel()
         if !keepingOld { surroundings = nil }
+        buildingsFailed = false
         let eyeHeight = eyeHeight
         surroundingsTask = Task { [weak self, surroundingsClient] in
             do {
                 let found = try await surroundingsClient.surroundings(near: coordinate, eyeHeight: eyeHeight)
                 guard !Task.isCancelled else { return }
                 self?.surroundings = found
+                self?.buildingsTries = 0
             } catch {
                 // A plain horizon is a fine thing to show, so this only goes in the log.
                 // Forgetting the spot lets the next restart try again.
                 NSLog("SkyGlance: no buildings for this spot yet: %@", String(describing: error))
                 guard !Task.isCancelled else { return }
                 self?.surroundingsSpot = nil
+                self?.buildingsFailed = true
+                // Asked again by itself, further apart each time, a handful of times.
+                guard let self, self.buildingsTries < 6 else { return }
+                self.buildingsTries += 1
+                try? await Task.sleep(for: .seconds(20 * self.buildingsTries))
+                guard !Task.isCancelled, self.observer == coordinate, self.surroundings == nil else { return }
+                self.loadSurroundings(around: coordinate, keepingOld: keepingOld)
             }
         }
     }
@@ -630,6 +680,10 @@ final class SkyModel: ObservableObject {
             return
         }
         loadSurroundings(around: coordinate)
+        let radius = searchRadius
+        // A wide circle is a far larger answer, several hundred aircraft, so it is
+        // asked for half as often.
+        let pause: UInt64 = radius > 100 ? 6_000_000_000 : 3_000_000_000
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
@@ -637,13 +691,13 @@ final class SkyModel: ObservableObject {
                 // is, without which reported altitudes are not heights above anyone.
                 let sky = await self.weather.conditions(at: coordinate)
                 let snapshot = await self.client.snapshot(
-                    around: coordinate, radiusNauticalMiles: 60, background: true,
+                    around: coordinate, radiusNauticalMiles: radius, background: true,
                     heightCorrectionFeet: sky?.heightCorrectionFeet ?? 0)
                 // Cancelled while waiting means the location changed, and this is
                 // the sky over the old one.
                 guard !Task.isCancelled else { return }
                 self.apply(SkyState(snapshot: snapshot), conditions: sky)
-                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                try? await Task.sleep(nanoseconds: pause)
             }
         }
     }
@@ -690,6 +744,13 @@ final class SkyModel: ObservableObject {
                 && now.timeIntervalSince($0.vanishedAt ?? now) < Self.ghostLifetime
         }
         domeContents = everything + ghosts
+        // The route was judged when the aircraft was picked. It is judged again as it
+        // moves: one picked at cruise can come down into an airport the route never named.
+        if let shown = detail, let route = shown.route,
+           let current = everything.first(where: { $0.sighting.id == shown.hex })?.sighting {
+            let checked = route.checked(for: current.seen)
+            if checked != route { detail?.route = checked }
+        }
         appearedAt = appearedAt.filter { live.contains($0.key) }
         history = history.filter { live.contains($0.key) }
 
@@ -845,14 +906,14 @@ final class SkyModel: ObservableObject {
                 // the notification governor would only fail its own dedup, since
                 // the shared set already holds this aircraft.
                 let route = await Self.withDeadline(seconds: 2) {
-                    await self.enrichment.route(callsign: s.callsign, near: self.observer)
+                    await self.enrichment.route(callsign: s.callsign, seen: s.seen)
                 }
                 if let interest { self.post(s, interest, route: route, obstruction: obstruction) }
                 return
             }
 
             // Everything from here fills in a card that is already on screen.
-            if let route = await self.enrichment.route(callsign: s.callsign, near: self.observer) {
+            if let route = await self.enrichment.route(callsign: s.callsign, seen: s.seen) {
                 self.popups.attachRoute(
                     operatorName: route.airline,
                     route: LookWords.route(route),
@@ -898,7 +959,7 @@ final class SkyModel: ObservableObject {
             guard let self else { return }
             // A route makes the alert far better, but must never hold it up.
             let route = await Self.withDeadline(seconds: 2) {
-                await self.enrichment.route(callsign: s.callsign, near: self.observer)
+                await self.enrichment.route(callsign: s.callsign, seen: s.seen)
             }
             self.post(s, interest, route: route, obstruction: obstruction)
         }

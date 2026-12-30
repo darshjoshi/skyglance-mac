@@ -66,6 +66,16 @@ struct SettingsView: View {
                     }
                     .pickerStyle(.menu).labelsHidden().fixedSize()
                 }
+                row("How far to look", "Wider for a remote spot, where planes pass far off") {
+                    Picker("How far to look", selection: Binding(get: { model.searchRadius },
+                                                                 set: { model.searchRadius = $0 })) {
+                        ForEach(SkyModel.searchRadii, id: \.self) { radius in
+                            Text(Distance.formatWhole(kilometres: Double(radius) * 1.852)
+                                 + (radius == SkyModel.usualSearchRadius ? " (usual)" : "")).tag(radius)
+                        }
+                    }
+                    .pickerStyle(.menu).labelsHidden().fixedSize()
+                }
                 row("Distances", nil) {
                     Picker("Distances", selection: Binding(get: { model.distanceUnit },
                                                            set: { model.distanceUnit = $0 })) {

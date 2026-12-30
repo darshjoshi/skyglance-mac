@@ -240,6 +240,27 @@ final class RoutePlausibilityTests: XCTestCase {
         XCTAssertTrue(route.isPlausible(near: Coordinate(latitude: 41.5, longitude: -72.5)))
     }
 
+    func testAnAircraftLandingSomewhereElseIsNotOnThisRoute() {
+        // Seen live 2026-12-30: JBU1272 rolling out at LaGuardia, looked up as Richmond to Boston.
+        let richmond = AirportRef(icao: "KRIC", iata: "RIC", name: "Richmond", municipality: "Richmond",
+                                  latitude: 37.5052, longitude: -77.3197)
+        let route = RouteInfo(airline: "JetBlue Airways", origin: richmond, destination: boston)
+        let laGuardia = Coordinate(latitude: 40.7774, longitude: -73.8683)
+        XCTAssertTrue(route.isPlausible(near: laGuardia))
+        let onFinal = SeenAircraft(coordinate: laGuardia, altitudeFeet: 300, groundSpeedKnots: 133)
+        XCTAssertFalse(route.isPlausible(for: onFinal))
+        XCTAssertEqual(route.checked(for: onFinal).airline, "JetBlue Airways")
+        XCTAssertNil(route.checked(for: onFinal).destination)
+        // The same place at cruise is simply on the way.
+        XCTAssertTrue(route.isPlausible(for: SeenAircraft(coordinate: laGuardia, altitudeFeet: 33000, groundSpeedKnots: 450)))
+        // Low and fast is a jet passing, not one landing; no altitude says nothing.
+        XCTAssertTrue(route.isPlausible(for: SeenAircraft(coordinate: laGuardia, altitudeFeet: 2500, groundSpeedKnots: 300)))
+        XCTAssertTrue(route.isPlausible(for: SeenAircraft(coordinate: laGuardia, altitudeFeet: nil, groundSpeedKnots: 100)))
+        // On approach to its own destination, from 30 km out.
+        let nearBoston = Coordinate(latitude: 42.20, longitude: -71.25)
+        XCTAssertTrue(route.isPlausible(for: SeenAircraft(coordinate: nearBoston, altitudeFeet: 2800, groundSpeedKnots: 180)))
+    }
+
     func testARouteWithNoKnownPositionsIsNotJudged() {
         let route = RouteInfo(airline: nil, origin: AirportRef(icao: "EGLL", iata: nil),
                               destination: AirportRef(icao: "KJFK", iata: nil))

@@ -58,6 +58,9 @@ struct OnboardingView: View {
     // Step 2: which way.
     @State private var facing = 120.0
     @State private var width = 360.0
+    /// The map of the view step drawn out to the whole distance that is watched.
+    /// `--onboarding-range` opens it that way, for a picture.
+    @State private var showsRange = CommandLine.arguments.contains("--onboarding-range")
 
     // Step 3 and 4.
     @State private var wantsNotifications = false
@@ -225,7 +228,12 @@ struct OnboardingView: View {
         case .view:
             // On a real map of the spot once there is one; the dome before that.
             if let spot = model.observer {
-                FacingMap(spot: spot, facing: $facing, width: $width)
+                FacingMap(spot: spot, facing: $facing, width: $width,
+                          range: model.searchRadiusKm * 1000, showsRange: $showsRange,
+                          planes: model.planesInRange.map {
+                              ($0.sighting.bearingDegrees, $0.sighting.groundDistanceKm * 1000,
+                               $0.sighting.trackDegrees, $0.sighting.isRotorcraft)
+                          })
                     .frame(width: Self.stage.width, height: 440)
                     .frame(maxHeight: .infinity, alignment: .top)
             } else {
@@ -408,7 +416,7 @@ struct OnboardingView: View {
             body: wrongSign != nil
                 ? "That spot is far from where this Mac’s clock says you are. Places west of Greenwich need a minus sign before the second number."
                 : silent
-                ? "Nothing is being picked up within 110 km of there right now. Usually that means no volunteer’s receiver covers it, and your sky would look empty even with planes in it."
+                ? "Nothing is being picked up within \(Distance.formatWhole(kilometres: model.searchRadiusKm)) of there right now. Usually that means no volunteer’s receiver covers it, and your sky would look empty even with planes in it."
                 : locationDenied
                 ? "macOS is keeping your location from SkyGlance, which is fine. A town, an address or coordinates all work."
                 : "Your exact spot stays on this Mac. Only a position rounded to about 1 km goes out, to ask what’s flying there. A place name is looked up with Apple Maps.",
@@ -575,20 +583,46 @@ struct OnboardingView: View {
         page(title: "Which way do you look?",
              body: model.observer == nil
                  ? "Drag the light to match your window, balcony or garden. SkyGlance only points at planes you can really see."
-                 : "Drag on the map toward what you see from your window, balcony or garden. SkyGlance only points at planes you can really see.",
+                 : "Drag on the map toward what you see from your window, balcony or garden. How far sets the circle that is watched: widen it somewhere remote.",
              stepLabel: isEditing ? "" : "Step 2 of 4",
              right: {
                  VStack(alignment: .leading, spacing: 8) {
                      Text(viewWords).font(SkyFont.text(15, weight: .semibold))
                      VStack(alignment: .leading, spacing: 2) {
-                         Text("How wide").font(SkyFont.text(13, weight: .semibold))
+                         HStack {
+                             Text("How wide").font(SkyFont.text(13, weight: .semibold))
+                             Spacer()
+                             Button("All around") { width = 360 }
+                                 .buttonStyle(.plain).underline()
+                                 .font(SkyFont.text(13, weight: .semibold))
+                                 .foregroundStyle(SkyTheme.amber)
+                                 .accessibilityLabel("I can see all around")
+                         }
                          Slider(value: $width, in: 40...360, step: 10)
                              .tint(SkyTheme.amber)
                              .accessibilityLabel("How wide your view is")
                              .accessibilityValue(width >= 360 ? "All around" : "\(Int(width)) degrees")
                      }
-                     Button("I can see all around") { width = 360 }
-                         .buttonStyle(OnboardingButton(isPrimary: false, height: 34))
+                     VStack(alignment: .leading, spacing: 2) {
+                         HStack {
+                             Text("How far").font(SkyFont.text(13, weight: .semibold))
+                             Spacer()
+                             Text(Distance.formatWhole(kilometres: model.searchRadiusKm))
+                                 .font(SkyFont.text(13, weight: .semibold))
+                         }
+                         // One stop for each distance on offer. Somewhere remote wants it wide.
+                         Slider(value: Binding(
+                                    get: { Double(SkyModel.searchRadii.firstIndex(of: model.searchRadius)
+                                                  ?? SkyModel.searchRadii.firstIndex(of: SkyModel.usualSearchRadius) ?? 0) },
+                                    set: { index in
+                                        model.searchRadius = SkyModel.searchRadii[min(SkyModel.searchRadii.count - 1, max(0, Int(index.rounded())))]
+                                        showsRange = true
+                                    }),
+                                in: 0...Double(SkyModel.searchRadii.count - 1), step: 1)
+                             .tint(SkyTheme.amber)
+                             .accessibilityLabel("How far out to look for planes")
+                             .accessibilityValue(Distance.formatWhole(kilometres: model.searchRadiusKm))
+                     }
                  }
              },
              back: isEditing ? ("Cancel", { onDone() }) : ("Back", { go(.place) }),

@@ -70,6 +70,59 @@ public struct RouteInfo: Codable, Sendable, Equatable {
         guard let place, !isPlausible(near: place) else { return self }
         return RouteInfo(airline: airline, origin: nil, destination: nil)
     }
+
+    /// How near an airport an aircraft down low must be for it to be that airport's.
+    static let airportReachKm = 60.0
+
+    /// Whether the aircraft's own position allows this route.
+    ///
+    /// Being between the two ends is not enough. Seen live: JBU1272 rolling out at
+    /// LaGuardia while the route service still had that flight number as Richmond
+    /// to Boston. LaGuardia is on the way, so the route passed and the window said
+    /// "Richmond to Boston" about an aircraft on a New York runway. An aircraft
+    /// that is on the ground or low and slow is at an airport, and if that airport
+    /// is neither end of the route, the route is not its.
+    public func isPlausible(for seen: SeenAircraft) -> Bool {
+        guard isPlausible(near: seen.coordinate) else { return false }
+        guard seen.isAtAnAirport,
+              let from = origin?.coordinate, let to = destination?.coordinate else { return true }
+        let nearest = min(Geometry.distanceKm(from, seen.coordinate), Geometry.distanceKm(seen.coordinate, to))
+        return nearest <= Self.airportReachKm
+    }
+
+    public func checked(for seen: SeenAircraft?) -> RouteInfo {
+        guard let seen, !isPlausible(for: seen) else { return self }
+        return RouteInfo(airline: airline, origin: nil, destination: nil)
+    }
+}
+
+/// Where an aircraft is and what it is doing, as far as a route can be judged by it.
+public struct SeenAircraft: Sendable, Equatable {
+    public let coordinate: Coordinate
+    /// Nil when the aircraft reports none.
+    public let altitudeFeet: Double?
+    public let groundSpeedKnots: Double?
+
+    public init(coordinate: Coordinate, altitudeFeet: Double?, groundSpeedKnots: Double?) {
+        self.coordinate = coordinate
+        self.altitudeFeet = altitudeFeet
+        self.groundSpeedKnots = groundSpeedKnots
+    }
+
+    /// On the ground, or on the last or first few miles of a flight: under 3,000 ft
+    /// and no faster than an approach. Airports high above sea level never count,
+    /// which errs toward keeping a route.
+    public var isAtAnAirport: Bool {
+        guard let altitudeFeet, altitudeFeet < 3000 else { return false }
+        return (groundSpeedKnots ?? 0) < 220
+    }
+}
+
+extension Sighting {
+    public var seen: SeenAircraft {
+        SeenAircraft(coordinate: coordinate, altitudeFeet: altitudeIsKnown ? altitudeFeet : nil,
+                     groundSpeedKnots: groundSpeedKnots)
+    }
 }
 
 public struct AircraftInfo: Codable, Sendable, Equatable {
@@ -299,14 +352,14 @@ public actor EnrichmentClient {
                    latitude: a.latitude, longitude: a.longitude)
     }
 
-    /// `near` is where the aircraft was seen. A route it could not be flying from
+    /// `seen` is where the aircraft is. A route it could not be flying from
     /// there is left out.
     public func detail(hex: String, callsign: String?, registration: String?,
-                       near: Coordinate? = nil) async -> AircraftDetail {
+                       seen: SeenAircraft? = nil) async -> AircraftDetail {
         let info = await aircraft(hex: hex)
         // adsbdb often knows the registration even when the feed does not.
         let reg = registration ?? info?.registration
-        async let routeTask = route(callsign: callsign, near: near)
+        async let routeTask = route(callsign: callsign, seen: seen)
         async let photoTask = photo(registration: reg)
         let detail = AircraftDetail(hex: hex, info: info, route: await routeTask, photo: await photoTask)
         saveCache()
@@ -314,8 +367,8 @@ public actor EnrichmentClient {
     }
 
     /// Route alone, for wording a notification without paying for a photo.
-    public func route(callsign: String?, near: Coordinate? = nil) async -> RouteInfo? {
-        await storedRoute(callsign: callsign)?.checked(near: near)
+    public func route(callsign: String?, seen: SeenAircraft? = nil) async -> RouteInfo? {
+        await storedRoute(callsign: callsign)?.checked(for: seen)
     }
 
     private func storedRoute(callsign: String?) async -> RouteInfo? {

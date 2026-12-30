@@ -64,6 +64,18 @@ struct SkyWindowView: View {
                     .padding(.leading, 84).padding(.top, 12)
                     .allowsHitTesting(false)
                 headline(subject)
+                // Said in the view itself: a horizon with nothing on it and no reason
+                // given looks like a view that has stopped working.
+                if mode == .horizon, let note = model.buildingsNote {
+                    Text(note)
+                        .font(SkyFont.text(12, weight: .medium))
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Color(hex: 0x070D1F).opacity(0.6), in: Capsule())
+                        .foregroundStyle(.white.opacity(0.9))
+                        .padding(.leading, 40).padding(.bottom, 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                        .allowsHitTesting(false)
+                }
                 controls
             }
             .frame(width: SkySceneView.windowSize.width, height: SkySceneView.windowSize.height)

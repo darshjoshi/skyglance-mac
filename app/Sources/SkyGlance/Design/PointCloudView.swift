@@ -254,6 +254,7 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
     /// Set once the view's own timer has been found dead. From then on this
     /// draws the frames itself while something moves, at the same rate.
     private var isHandDriven = false
+    private var drawQueued = false
     private var handTimer: Timer?
     private var isRunning: Bool { view?.isPaused == false || handTimer != nil }
 
@@ -266,12 +267,17 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
 
     /// Draw one frame of a cloud that is holding still. A running view draws anyway.
     private func redraw() {
-        guard let view, view.isPaused else { return }
-        if isHandDriven {
-            // Not from inside a frame that is being drawn.
-            if handTimer == nil { DispatchQueue.main.async { [weak view] in view?.draw() } }
-        } else {
-            view.needsDisplay = true
+        guard let view, view.isPaused, handTimer == nil, !drawQueued else { return }
+        // Drawn outright, never left to `needsDisplay`. A view made while its window
+        // was closed does not answer that either, and a cloud at rest asks only once:
+        // the sky window opened after the welcome with no skyline and no dome.
+        // On the next turn of the run loop, so it is never from inside a frame, and
+        // several changes in one update cost one frame.
+        drawQueued = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.drawQueued = false
+            if let view = self.view, view.isPaused, self.handTimer == nil { view.draw() }
         }
     }
 
