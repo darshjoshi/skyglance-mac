@@ -7,7 +7,7 @@ import Foundation
 /// wings, fins, engines, rotors) and scaled to the unit sphere, so the numbers
 /// below can be checked against any three-view drawing.
 public enum FleetModel: String, CaseIterable, Sendable {
-    case narrowBody, wideBody, wideBodyQuad, jumbo, superJumbo, trijet, regionalJet, turboprop
+    case narrowBody, b757, eJet, wideBody, wideBodyQuad, jumbo, superJumbo, trijet, regionalJet, turboprop
     case heavyLifter, hercules, mriya, stratofortress
     case concorde, blackbird, spirit, fighter
     case warbird, dc3, constellation, twinPiston
@@ -17,6 +17,8 @@ public enum FleetModel: String, CaseIterable, Sendable {
     public var displayName: String {
         switch self {
         case .narrowBody: return "Boeing 737"
+        case .b757: return "Boeing 757"
+        case .eJet: return "Embraer E175"
         case .wideBody: return "Boeing 787 Dreamliner"
         case .wideBodyQuad: return "Airbus A340"
         case .jumbo: return "Boeing 747"
@@ -57,6 +59,10 @@ struct Airframe {
         var hump: (from: Float, to: Float, height: Float)? = nil
         /// Rows of lit windows, as the sine of the angle round the fuselage. None for a freighter.
         var windows: [Float] = [0.1]
+        /// How wide a row of windows is, and how much of it is lit.
+        var windowBand: Float = 0.07, windowsLit: Float = 0.5
+        /// Extra points for the fuselage, where it has to carry detail.
+        var density: Float = 1
     }
     struct Wing {
         /// Where the leading edge meets the fuselage, back from the nose.
@@ -136,7 +142,7 @@ extension CloudShapes {
         // Each part gets points in proportion to how much of it there is to see.
         // Thin parts are weighted up, or a fin would be a few stray points.
         var weights: [Float] = []
-        if let b = f.body { weights.append(b.length * (b.halfWidth + b.halfHeight) * 2.4) } else { weights.append(0) }
+        if let b = f.body { weights.append(b.length * (b.halfWidth + b.halfHeight) * 2.4 * b.density) } else { weights.append(0) }
         for w in f.wings { weights.append(w.span * (w.rootChord + w.tipChord) / 2 * 1.15 + w.winglet * w.tipChord * 4) }
         for fin in f.fins { weights.append(fin.height * (fin.rootChord + fin.tipChord) / 2 * (fin.x == 0 ? 0.9 : 1.8)) }
         for p in f.pods {
@@ -164,8 +170,8 @@ extension CloudShapes {
                     let front: Float = min(1, along * 5), back: Float = min(1, (1 - along) * 2.5)
                     y += h.height * front * back * sin(a)
                 }
-                let lit = u > b.nose + 0.03 && u < 1 - b.tail && g.next() < 0.5
-                    && b.windows.contains { abs(sin(a) - $0) < 0.07 }
+                let lit = u > b.nose + 0.03 && u < 1 - b.tail && g.next() < b.windowsLit
+                    && b.windows.contains { abs(sin(a) - $0) < b.windowBand }
                 return SIMD4(b.halfWidth * t * cos(a) * scale, y * scale, z(u * b.length),
                              (lit ? CloudTone.warm : CloudTone.base).rawValue)
             }
@@ -252,6 +258,20 @@ enum Fleet {
                         W(at: 33.2, y: 0.7, span: 14.3, rootChord: 4.4, tipChord: 1.6, sweep: 3.8, rise: 0.6)],
                 fins: [F(at: 29.5, y: 1.6, height: 7.2, rootChord: 7.0, tipChord: 2.2, sweep: 5.6)],
                 pods: [P(x: 4.9, y: -1.8, at: 13.4, length: 4.6, radius: 1.05)])
+        case .b757:                                                  // 757-200: a long thin tube on big engines
+            return Airframe(name: "757",
+                body: B(length: 47.3, halfWidth: 1.88, halfHeight: 2.0, nose: 0.1, tail: 0.3),
+                wings: [W(at: 18.5, y: -1.1, span: 38.05, rootChord: 8.2, tipChord: 1.8, sweep: 8.9, rise: 1.7, winglet: 2.4),
+                        W(at: 41.0, y: 0.7, span: 15.2, rootChord: 4.6, tipChord: 1.7, sweep: 4.2, rise: 0.6)],
+                fins: [F(at: 36.3, y: 1.6, height: 7.6, rootChord: 7.2, tipChord: 2.4, sweep: 5.8)],
+                pods: [P(x: 6.5, y: -2.0, at: 17.8, length: 5.0, radius: 1.35)])
+        case .eJet:                                                  // E175, long wing: short, with tall canted winglets
+            return Airframe(name: "E175",
+                body: B(length: 31.7, halfWidth: 1.5, halfHeight: 1.67, nose: 0.12, tail: 0.3),
+                wings: [W(at: 11.5, y: -0.9, span: 28.7, rootChord: 5.6, tipChord: 1.3, sweep: 6.1, rise: 1.4, winglet: 2.1),
+                        W(at: 27.3, y: 0.6, span: 10.0, rootChord: 3.2, tipChord: 1.3, sweep: 2.8, rise: 0.5)],
+                fins: [F(at: 23.6, y: 1.3, height: 5.2, rootChord: 5.4, tipChord: 2.0, sweep: 4.2)],
+                pods: [P(x: 3.9, y: -1.5, at: 10.6, length: 3.4, radius: 0.85)])
         case .wideBody:                                              // 787-9
             return Airframe(name: "787",
                 body: B(length: 62.8, halfWidth: 2.9, halfHeight: 2.95),
@@ -278,7 +298,10 @@ enum Fleet {
                        P(x: 21.0, y: -0.8, at: 32.4, length: 5.6, radius: 1.4)])
         case .superJumbo:                                            // A380-800
             return Airframe(name: "A380",
-                body: B(length: 72.7, halfWidth: 3.57, halfHeight: 4.2, nose: 0.09, upsweep: 0.5, windows: [-0.05, 0.45]),
+                // Two full decks: a tall oval with a blunt, high forehead, and two rows
+                // of windows from nose to tail. The rows are what says "A380" in points.
+                body: B(length: 72.7, halfWidth: 3.57, halfHeight: 4.3, nose: 0.065, tail: 0.25, upsweep: 0.45,
+                        hump: (0.0, 0.8, 1.1), windows: [-0.15, 0.45], windowBand: 0.11, windowsLit: 1, density: 1.7),
                 wings: [W(at: 21.5, y: -2.4, span: 79.8, rootChord: 17.7, tipChord: 3.6, sweep: 26.4, rise: 4.6, winglet: 1.3),
                         W(at: 61.0, y: 0.8, span: 30.4, rootChord: 10.2, tipChord: 3.0, sweep: 9.2, rise: 1.6)],
                 fins: [F(at: 54.5, y: 3.4, height: 12.3, rootChord: 13.2, tipChord: 4.6, sweep: 10.2)],

@@ -109,8 +109,8 @@ struct OnboardingView: View {
             kind(CloudShapes.businessJet(count: points), "Business jet"), own(.blackbird), own(.dc3),
             own(.chinook), own(.wideBody), own(.spirit),
             kind(CloudShapes.lightPlane(count: points), "Cessna 172"), own(.constellation), own(.mriya),
-            own(.regionalJet), own(.fighter), own(.turboprop), own(.trijet), own(.heavyLifter),
-            own(.osprey), own(.stratofortress), own(.wideBodyQuad), own(.twinPiston),
+            own(.regionalJet), own(.fighter), own(.turboprop), own(.trijet), own(.b757), own(.heavyLifter),
+            own(.osprey), own(.stratofortress), own(.wideBodyQuad), own(.eJet), own(.twinPiston),
             kind(CloudShapes.lightPlane(count: points, lowWing: true), "Piper Cherokee"),
             (CloudShapes.logo(count: points), nil, "The SkyGlance mark: two eyes looking up at a plane", false),
         ]
