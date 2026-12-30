@@ -50,6 +50,8 @@ struct OnboardingView: View {
     @State private var coverage: SkyModel.Coverage?
     @State private var lookup: Task<Void, Never>?
     @State private var town: CloudShape?
+    @State private var castIndex = OnboardingView.heldCast ?? 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var acceptedSilence = false
     @StateObject private var suggestions = PlaceSuggestions()
     /// The text a picked suggestion put in the field, which is not to be searched for again.
@@ -90,6 +92,25 @@ struct OnboardingView: View {
     private static let night = Color(hex: 0x070D1F)
 
     private static let planeShape = CloudShapes.airliner(count: points)
+    /// What the welcome turns through: every aircraft the app has a model for, then
+    /// the mark. The mark is flat, so it is held face on.
+    private static let cast: [(shape: CloudShape, label: String, spins: Bool)] = [
+        (planeShape, "An airliner drawn in points of light", true),
+        (CloudShapes.helicopter(count: points), "A helicopter drawn in points of light", true),
+        (CloudShapes.businessJet(count: points), "A business jet drawn in points of light", true),
+        (CloudShapes.lightPlane(count: points), "A high-wing light plane drawn in points of light", true),
+        (CloudShapes.lightPlane(count: points, lowWing: true), "A low-wing light plane drawn in points of light", true),
+        (CloudShapes.logo(count: points), "The SkyGlance mark: two eyes looking up at a plane", false),
+    ]
+    /// Seconds each one is shown, the travel to it included.
+    private static let castTurn = 4.5
+    /// `--onboarding-cast 5` holds the welcome on one of them, for a picture.
+    private static let heldCast: Int? = {
+        let args = CommandLine.arguments
+        guard let i = args.firstIndex(of: "--onboarding-cast"), i + 1 < args.count,
+              let n = Int(args[i + 1]), cast.indices.contains(n) else { return nil }
+        return n
+    }()
     private static let globeShape = CloudShapes.globe(count: points)
     private static let domeShape = CloudShapes.dome(count: points)
     private static let macShape = CloudShapes.mac(count: points)
@@ -116,6 +137,16 @@ struct OnboardingView: View {
                 .frame(width: Self.stage.width, height: Self.stage.height)
                 .offset(y: stageLift)
                 .accessibilityLabel(stageLabel)
+                // Only while the welcome is the page shown, and not for someone who
+                // has asked the Mac for less motion: they keep the airliner.
+                .task(id: step) {
+                    guard step == .welcome, Self.heldCast == nil, !reduceMotion else { return }
+                    while !Task.isCancelled {
+                        try? await Task.sleep(for: .seconds(Self.castTurn))
+                        guard !Task.isCancelled else { return }
+                        castIndex = (castIndex + 1) % Self.cast.count
+                    }
+                }
 
             overlay
                 .frame(width: Self.stage.width, height: Self.stage.height)
@@ -183,7 +214,7 @@ struct OnboardingView: View {
 
     private var shape: CloudShape {
         switch step {
-        case .welcome: return Self.planeShape
+        case .welcome: return Self.cast[castIndex].shape
         case .place: return town ?? Self.globeShape
         case .view: return Self.domeShape
         case .alerts: return Self.macShape
@@ -193,7 +224,7 @@ struct OnboardingView: View {
 
     private var spin: Double {
         switch step {
-        case .welcome: return 0.3
+        case .welcome: return Self.cast[castIndex].spins ? 0.3 : 0
         case .place: return town == nil ? 0.16 : 0.07
         case .view, .alerts, .finish: return 0
         }
@@ -201,7 +232,7 @@ struct OnboardingView: View {
 
     private var tilt: Double {
         switch step {
-        case .welcome: return 0.3
+        case .welcome: return Self.cast[castIndex].spins ? 0.3 : 0
         case .place: return town == nil ? 0.25 : 0.62
         case .view: return SkyLayout.domePitch
         case .alerts, .finish: return 0
@@ -213,7 +244,7 @@ struct OnboardingView: View {
 
     private var stageLabel: String {
         switch step {
-        case .welcome: return "An airliner drawn in points of light"
+        case .welcome: return Self.cast[castIndex].label
         case .place: return town == nil ? "The globe, drawn in points of light" : "The buildings around your spot, as points of light"
         case .view: return "The sky above your spot, drawn as a dome"
         case .alerts: return "A Mac with a card dropping from its menu bar"

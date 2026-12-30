@@ -223,6 +223,38 @@ public enum CloudShapes {
         return CloudShape(name: "town", points: points)
     }
 
+    /// The SkyGlance mark, face on: two eyes looking up and to the right at a small
+    /// plane. Flat, so it is shown without a spin. The numbers are the logo's own
+    /// (a 1024 square), scaled to the unit sphere.
+    public static func logo(count: Int, seed: UInt64 = 14) -> CloudShape {
+        var g = SeededGenerator(seed: seed)
+        func place(_ x: Float, _ y: Float) -> (Float, Float) { ((x - 512) / 500, (476 - y) / 500) }
+        let eyes: [(x: Float, y: Float, px: Float, py: Float)] = [(282, 652, 337.19, 602.7), (742, 652, 780.31, 588.69)]
+        let points = (0..<count).map { _ -> SIMD4<Float> in
+            let part = g.next(), a = g.next(0, 2 * .pi), depth = g.next(-0.02, 0.02)
+            if part < 0.12 {                                         // the plane they are looking at
+                let r = 92 * g.next().squareRoot()
+                let p = place(836 + r * cos(a), 300 + r * sin(a))
+                return SIMD4(p.0, p.1, depth, CloudTone.accent.rawValue)
+            }
+            let eye = eyes[part < 0.56 ? 0 : 1], within = (part < 0.56 ? part - 0.12 : part - 0.56) / 0.44
+            if within < 0.40 {                                       // the rim
+                let r = g.next(204, 216)
+                let p = place(eye.x + r * cos(a), eye.y + r * sin(a))
+                return SIMD4(p.0, p.1, depth, CloudTone.bright.rawValue)
+            } else if within < 0.58 {                                // the white, thinly
+                let r = 204 * g.next().squareRoot()
+                let p = place(eye.x + r * cos(a), eye.y + r * sin(a))
+                return SIMD4(p.0, p.1, depth, CloudTone.base.rawValue)
+            } else {                                                 // the pupil, thickly
+                let r = 112 * g.next().squareRoot()
+                let p = place(eye.px + r * cos(a), eye.py + r * sin(a))
+                return SIMD4(p.0, p.1, depth, CloudTone.bright.rawValue)
+            }
+        }
+        return CloudShape(name: "logo", points: points)
+    }
+
     /// A light helicopter, nose towards +z: a cabin, a tail boom with its fin and
     /// tail rotor, skids, and a rotor disc of four blades.
     public static func helicopter(count: Int, seed: UInt64 = 6) -> CloudShape {

@@ -5,7 +5,20 @@ final class CloudShapeTests: XCTestCase {
     private let all: [(Int) -> CloudShape] = [
         { CloudShapes.stars(count: $0) }, { CloudShapes.globe(count: $0) },
         { CloudShapes.dome(count: $0) }, { CloudShapes.airliner(count: $0) },
+        { CloudShapes.helicopter(count: $0) }, { CloudShapes.lightPlane(count: $0) },
+        { CloudShapes.lightPlane(count: $0, lowWing: true) }, { CloudShapes.businessJet(count: $0) },
+        { CloudShapes.logo(count: $0) },
     ]
+
+    func testTheLogoIsFlatWithOneAmberPlaneAboveTheEyes() {
+        let logo = CloudShapes.logo(count: 9_000)
+        XCTAssertTrue(logo.points.allSatisfy { abs($0.z) <= 0.02 })
+        let plane = logo.points.filter { $0.w == CloudTone.accent.rawValue }
+        XCTAssertGreaterThan(plane.count, 800)
+        // Up and to the right, where both eyes look.
+        XCTAssertTrue(plane.allSatisfy { $0.x > 0.4 && $0.y > 0.1 })
+        XCTAssertTrue(logo.points.filter { $0.w != CloudTone.accent.rawValue }.allSatisfy { $0.y < 0.1 })
+    }
 
     /// A morph moves point i to point i, so a shape that came back short would
     /// leave the rest of the cloud with nowhere to go.
