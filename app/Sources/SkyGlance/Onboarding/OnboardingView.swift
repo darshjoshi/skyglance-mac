@@ -94,16 +94,29 @@ struct OnboardingView: View {
     private static let planeShape = CloudShapes.airliner(count: points)
     /// What the welcome turns through: every aircraft the app has a model for, then
     /// the mark. The mark is flat, so it is held face on.
-    private static let cast: [(shape: CloudShape, label: String, spins: Bool)] = [
-        (planeShape, "An airliner drawn in points of light", true),
-        (CloudShapes.helicopter(count: points), "A helicopter drawn in points of light", true),
-        (CloudShapes.businessJet(count: points), "A business jet drawn in points of light", true),
-        (CloudShapes.lightPlane(count: points), "A high-wing light plane drawn in points of light", true),
-        (CloudShapes.lightPlane(count: points, lowWing: true), "A low-wing light plane drawn in points of light", true),
-        (CloudShapes.logo(count: points), "The SkyGlance mark: two eyes looking up at a plane", false),
-    ]
+    private static let cast: [(shape: CloudShape, name: String?, label: String, spins: Bool)] = {
+        func own(_ m: FleetModel) -> (shape: CloudShape, name: String?, label: String, spins: Bool) {
+            (Hangar.shape(m, count: points), m.displayName, "\(m.displayName), drawn in points of light", true)
+        }
+        func kind(_ shape: CloudShape, _ name: String) -> (shape: CloudShape, name: String?, label: String, spins: Bool) {
+            (shape, name, "\(name), drawn in points of light", true)
+        }
+        // The ones everybody knows are spread through the turn, with the everyday
+        // types between them, so it never shows three airliners in a row.
+        return [
+            own(.narrowBody), own(.jumbo), kind(CloudShapes.helicopter(count: points), "Helicopter"),
+            own(.concorde), own(.superJumbo), own(.warbird), own(.hercules),
+            kind(CloudShapes.businessJet(count: points), "Business jet"), own(.blackbird), own(.dc3),
+            own(.chinook), own(.wideBody), own(.spirit),
+            kind(CloudShapes.lightPlane(count: points), "Cessna 172"), own(.constellation), own(.mriya),
+            own(.regionalJet), own(.fighter), own(.turboprop), own(.trijet), own(.heavyLifter),
+            own(.osprey), own(.stratofortress), own(.wideBodyQuad), own(.twinPiston),
+            kind(CloudShapes.lightPlane(count: points, lowWing: true), "Piper Cherokee"),
+            (CloudShapes.logo(count: points), nil, "The SkyGlance mark: two eyes looking up at a plane", false),
+        ]
+    }()
     /// Seconds each one is shown, the travel to it included.
-    private static let castTurn = 4.5
+    private static let castTurn = 4.0
     /// `--onboarding-cast 5` holds the welcome on one of them, for a picture.
     private static let heldCast: Int? = {
         let args = CommandLine.arguments
@@ -137,6 +150,16 @@ struct OnboardingView: View {
                 .frame(width: Self.stage.width, height: Self.stage.height)
                 .offset(y: stageLift)
                 .accessibilityLabel(stageLabel)
+                .overlay(alignment: .topTrailing) {
+                    // Which aircraft this is: the people this is for will want to know.
+                    if step == .welcome, let name = Self.cast[castIndex].name {
+                        Text(name)
+                            .font(SkyFont.text(13, weight: .medium))
+                            .foregroundStyle(Self.mute)
+                            .padding(.trailing, 44).padding(.top, 58)
+                            .accessibilityHidden(true)
+                    }
+                }
                 // Only while the welcome is the page shown, and not for someone who
                 // has asked the Mac for less motion: they keep the airliner.
                 .task(id: step) {

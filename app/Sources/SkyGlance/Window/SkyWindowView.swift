@@ -205,7 +205,7 @@ struct SkyWindowView: View {
             let detail = model.detail?.hex == s.id ? model.detail : nil
             let photo = detail?.photo
             HStack(alignment: .top, spacing: 16) {
-                PointCloudView(shape: Self.shape(for: s.build), colours: theme.modelColours,
+                PointCloudView(shape: Hangar.shape(s.airframe, count: 3_200) ?? Self.shape(for: s.build), colours: theme.modelColours,
                                spin: 0.16, tilt: 0.5, pointSize: 1.8)
                     .frame(width: photo == nil ? 236 : 200, height: photo == nil ? 204 : 173)
                     .accessibilityLabel("\(s.shortName), turning slowly")

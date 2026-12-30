@@ -120,6 +120,41 @@ public struct Sighting: Identifiable, Sendable {
         }
         return category == "A1" ? .highWingPlane : .airliner
     }
+    /// Which model in the fleet this aircraft is, where its type has one of its own:
+    /// a 747 is drawn with its hump, not as an airliner in general. The names are
+    /// `FleetModel`'s in the PointCloud library, which this library does not import.
+    public var airframe: String? {
+        guard let code = typeCode?.uppercased() else { return nil }
+        return Self.airframes.first { $0.value.contains(code) }?.key
+    }
+    static let airframes: [String: Set<String>] = [
+        "narrowBody": ["A19N", "A20N", "A21N", "A318", "A319", "A320", "A321", "B37M", "B38M", "B39M", "B3XM",
+                       "B732", "B733", "B734", "B735", "B736", "B737", "B738", "B739", "B752", "B753", "BCS1",
+                       "BCS3", "E170", "E175", "E190", "E195", "E290", "E295", "E75L", "E75S"],
+        "wideBody": ["A306", "A30B", "A310", "A332", "A333", "A338", "A339", "A359", "A35K", "B762", "B763",
+                     "B764", "B772", "B773", "B778", "B779", "B77L", "B77W", "B788", "B789", "B78X"],
+        "wideBodyQuad": ["A342", "A343", "A345", "A346", "B703", "B720", "DC86", "DC87", "E3CF", "E3TF", "IL96", "K35R"],
+        "jumbo": ["B741", "B742", "B743", "B744", "B748", "B74R", "B74S", "BLCF"],
+        "superJumbo": ["A388"],
+        "trijet": ["DC10", "L101", "MD11"],
+        "regionalJet": ["B712", "CRJ1", "CRJ2", "CRJ7", "CRJ9", "CRJX", "DC93", "DC95", "E135", "E145", "E45X",
+                        "F100", "F70", "MD81", "MD82", "MD83", "MD87", "MD88", "MD90"],
+        "turboprop": ["AT43", "AT45", "AT46", "AT72", "AT73", "AT75", "AT76", "DH8A", "DH8B", "DH8C", "DH8D"],
+        "heavyLifter": ["A124", "C17", "C5M", "IL76"],
+        "hercules": ["C130", "C30J"],
+        "mriya": ["A225"],
+        "stratofortress": ["B52"],
+        "concorde": ["CONC"],
+        "blackbird": ["SR71"],
+        "spirit": ["B2"],
+        "fighter": ["EUFI", "F15", "F16", "F18", "F18H", "F18S", "F22", "F35", "M2KC", "RFAL"],
+        "warbird": ["HURI", "P51", "SPIT"],
+        "dc3": ["C47", "DC3"],
+        "constellation": ["CONI"],
+        "twinPiston": ["BE55", "BE58", "BE76", "C310", "C340", "C414", "C421", "DA42", "PA30", "PA31", "PA34", "PA44"],
+        "chinook": ["H47"],
+        "osprey": ["V22"],
+    ]
     static let businessJetTypes: Set<String> = [
         "BE40", "C25A", "C25B", "C25C", "C25M", "C500", "C501", "C510", "C525", "C550", "C560", "C56X",
         "C650", "C680", "C68A", "C700", "C750", "CL30", "CL35", "CL60", "E35L", "E50P", "E545", "E550",

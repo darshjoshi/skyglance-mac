@@ -30,7 +30,7 @@ let package = Package(
         // private machinery in SkyModel still is not — but the routing rules,
         // the popup anchor maths and the presence checks are, and those are the
         // parts where a silent mistake costs someone their alerts.
-        .testTarget(name: "OverheadKitTests", dependencies: ["OverheadKit", "SkyGlance"]),
+        .testTarget(name: "OverheadKitTests", dependencies: ["OverheadKit", "SkyGlance", "PointCloud"]),
         .testTarget(name: "PointCloudTests", dependencies: ["PointCloud"]),
     ],
     // Tools version 6.2 is needed to name macOS 26 above. It would also switch

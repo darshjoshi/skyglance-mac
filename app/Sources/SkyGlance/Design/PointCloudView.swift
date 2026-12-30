@@ -405,3 +405,22 @@ final class CloudRenderer: NSObject, MTKViewDelegate {
         return try? device.makeRenderPipelineState(descriptor: descriptor)
     }
 }
+
+/// The fleet's shapes, each built the first time it is wanted at a size and kept:
+/// a morph needs every shape in one view to have the same number of points.
+enum Hangar {
+    private static var built: [String: CloudShape] = [:]
+
+    static func shape(_ model: FleetModel, count: Int) -> CloudShape {
+        let key = "\(model.rawValue)/\(count)"
+        if let have = built[key] { return have }
+        let made = CloudShapes.fleet(model, count: count)
+        built[key] = made
+        return made
+    }
+
+    /// Nil when the aircraft's type has no model of its own.
+    static func shape(_ airframe: String?, count: Int) -> CloudShape? {
+        airframe.flatMap(FleetModel.init(rawValue:)).map { shape($0, count: count) }
+    }
+}

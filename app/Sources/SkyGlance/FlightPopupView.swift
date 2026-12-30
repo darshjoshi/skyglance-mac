@@ -50,6 +50,7 @@ struct FlightCard: View {
     private static let businessJet = CloudShapes.businessJet(count: 4_200)
 
     private var model: CloudShape {
+        if let own = Hangar.shape(content.airframe, count: 4_200) { return own }
         if content.isRotorcraft { return Self.helicopter }
         switch content.build {
         case .rotorcraft: return Self.helicopter

@@ -136,6 +136,8 @@ struct FlightPopupContent: Equatable {
     let isRotorcraft: Bool
     /// The broad shape the points gather into.
     var build: Sighting.Build = .airliner
+    /// The fleet model of its own type, where there is one.
+    var airframe: String? = nil
     let isNight: Bool
     var photoURL: String?
     /// The photographer's credit, which the photo may not be shown without.

@@ -895,6 +895,7 @@ final class SkyModel: ObservableObject {
                 tag: interest.flatMap { Self.cardTag(for: $0, isNewType: self.isNewType(s)) },
                 isRotorcraft: s.isRotorcraft,
                 build: s.build,
+                airframe: s.airframe,
                 isNight: self.conditions?.isDaylight == false)
 
             guard let showing = self.popups.show(content) else {
