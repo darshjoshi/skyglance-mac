@@ -9,12 +9,24 @@ public struct AirportRef: Codable, Sendable, Equatable {
     public let iata: String?
     public let name: String?
     public let municipality: String?
+    /// Where it is, when the lookup says. Used only to tell a route that cannot
+    /// be this aircraft's from one that can.
+    public var latitude: Double?
+    public var longitude: Double?
 
-    public init(icao: String?, iata: String?, name: String? = nil, municipality: String? = nil) {
+    public init(icao: String?, iata: String?, name: String? = nil, municipality: String? = nil,
+                latitude: Double? = nil, longitude: Double? = nil) {
         self.icao = icao
         self.iata = iata
         self.name = name
         self.municipality = municipality
+        self.latitude = latitude
+        self.longitude = longitude
+    }
+
+    var coordinate: Coordinate? {
+        guard let latitude, let longitude else { return nil }
+        return Coordinate(latitude: latitude, longitude: longitude)
     }
 
     /// "Newark" beats "Newark Liberty International Airport" in a 356pt panel.
@@ -37,6 +49,80 @@ public struct RouteInfo: Codable, Sendable, Equatable {
 
     /// Only meaningful when both ends are known; a half-route reads as broken.
     public var isComplete: Bool { origin != nil && destination != nil }
+
+    /// Whether an aircraft seen near `place` could be flying this route.
+    ///
+    /// Routes are looked up by callsign, and a callsign is reused: a charter
+    /// operator's number that once flew Boston to Provincetown turns up over Los
+    /// Angeles. An aircraft on a route is roughly between its two ends, so the
+    /// way there and on from here is not much longer than the route itself.
+    /// A route whose airports have no known position cannot be judged, and passes.
+    public func isPlausible(near place: Coordinate) -> Bool {
+        guard let from = origin?.coordinate, let to = destination?.coordinate else { return true }
+        let direct = Geometry.distanceKm(from, to)
+        let viaHere = Geometry.distanceKm(from, place) + Geometry.distanceKm(place, to)
+        return viaHere <= direct * 1.25 + 400
+    }
+
+    /// This route if an aircraft near `place` could be flying it; otherwise only
+    /// the airline, which the callsign does still tell.
+    public func checked(near place: Coordinate?) -> RouteInfo {
+        guard let place, !isPlausible(near: place) else { return self }
+        return RouteInfo(airline: airline, origin: nil, destination: nil)
+    }
+
+    /// How near an airport an aircraft down low must be for it to be that airport's.
+    static let airportReachKm = 60.0
+
+    /// Whether the aircraft's own position allows this route.
+    ///
+    /// Being between the two ends is not enough. Seen live: JBU1272 rolling out at
+    /// LaGuardia while the route service still had that flight number as Richmond
+    /// to Boston. LaGuardia is on the way, so the route passed and the window said
+    /// "Richmond to Boston" about an aircraft on a New York runway. An aircraft
+    /// that is on the ground or low and slow is at an airport, and if that airport
+    /// is neither end of the route, the route is not its.
+    public func isPlausible(for seen: SeenAircraft) -> Bool {
+        guard isPlausible(near: seen.coordinate) else { return false }
+        guard seen.isAtAnAirport,
+              let from = origin?.coordinate, let to = destination?.coordinate else { return true }
+        let nearest = min(Geometry.distanceKm(from, seen.coordinate), Geometry.distanceKm(seen.coordinate, to))
+        return nearest <= Self.airportReachKm
+    }
+
+    public func checked(for seen: SeenAircraft?) -> RouteInfo {
+        guard let seen, !isPlausible(for: seen) else { return self }
+        return RouteInfo(airline: airline, origin: nil, destination: nil)
+    }
+}
+
+/// Where an aircraft is and what it is doing, as far as a route can be judged by it.
+public struct SeenAircraft: Sendable, Equatable {
+    public let coordinate: Coordinate
+    /// Nil when the aircraft reports none.
+    public let altitudeFeet: Double?
+    public let groundSpeedKnots: Double?
+
+    public init(coordinate: Coordinate, altitudeFeet: Double?, groundSpeedKnots: Double?) {
+        self.coordinate = coordinate
+        self.altitudeFeet = altitudeFeet
+        self.groundSpeedKnots = groundSpeedKnots
+    }
+
+    /// On the ground, or on the last or first few miles of a flight: under 3,000 ft
+    /// and no faster than an approach. Airports high above sea level never count,
+    /// which errs toward keeping a route.
+    public var isAtAnAirport: Bool {
+        guard let altitudeFeet, altitudeFeet < 3000 else { return false }
+        return (groundSpeedKnots ?? 0) < 220
+    }
+}
+
+extension Sighting {
+    public var seen: SeenAircraft {
+        SeenAircraft(coordinate: coordinate, altitudeFeet: altitudeIsKnown ? altitudeFeet : nil,
+                     groundSpeedKnots: groundSpeedKnots)
+    }
 }
 
 public struct AircraftInfo: Codable, Sendable, Equatable {
@@ -110,6 +196,8 @@ struct ADSBDBRouteResponse: Decodable {
             let iata_code: String?
             let name: String?
             let municipality: String?
+            let latitude: Double?
+            let longitude: Double?
         }
         let airline: Airline?
         let origin: Airport?
@@ -197,7 +285,7 @@ public actor EnrichmentClient {
          configuration: URLSessionConfiguration, now: @escaping @Sendable () -> Date) {
         configuration.timeoutIntervalForRequest = 6
         configuration.waitsForConnectivity = false
-        self.session = URLSession(configuration: configuration)
+        self.session = URLSession(configuration: configuration.allowingTestOutage())
         self.userAgent = userAgent
         self.now = now
 
@@ -259,11 +347,19 @@ public actor EnrichmentClient {
 
     // MARK: - Public
 
-    public func detail(hex: String, callsign: String?, registration: String?) async -> AircraftDetail {
+    private static func airport(_ a: ADSBDBRouteResponse.Route.Airport) -> AirportRef {
+        AirportRef(icao: a.icao_code, iata: a.iata_code, name: a.name, municipality: a.municipality,
+                   latitude: a.latitude, longitude: a.longitude)
+    }
+
+    /// `seen` is where the aircraft is. A route it could not be flying from
+    /// there is left out.
+    public func detail(hex: String, callsign: String?, registration: String?,
+                       seen: SeenAircraft? = nil) async -> AircraftDetail {
         let info = await aircraft(hex: hex)
         // adsbdb often knows the registration even when the feed does not.
         let reg = registration ?? info?.registration
-        async let routeTask = route(callsign: callsign)
+        async let routeTask = route(callsign: callsign, seen: seen)
         async let photoTask = photo(registration: reg)
         let detail = AircraftDetail(hex: hex, info: info, route: await routeTask, photo: await photoTask)
         saveCache()
@@ -271,9 +367,17 @@ public actor EnrichmentClient {
     }
 
     /// Route alone, for wording a notification without paying for a photo.
-    public func route(callsign: String?) async -> RouteInfo? {
+    public func route(callsign: String?, seen: SeenAircraft? = nil) async -> RouteInfo? {
+        await storedRoute(callsign: callsign)?.checked(for: seen)
+    }
+
+    private func storedRoute(callsign: String?) async -> RouteInfo? {
         guard let callsign, Self.isValidCallsign(callsign) else { return nil }
-        if let cached = routeCache[callsign] { return cached }
+        // A route kept from before airports carried a position cannot be checked
+        // against where the aircraft is, so it is asked for once more. Only the
+        // first lookup service names its airports, and only it gives positions.
+        if let cached = routeCache[callsign],
+           !(cached.origin?.name != nil && cached.origin?.coordinate == nil) { return cached }
         let missKey = "route:\(callsign)"
         if isKnownMiss(missKey) { return nil }
 
@@ -284,10 +388,8 @@ public actor EnrichmentClient {
                 guard let r = d.response.flightroute else { return nil }
                 return RouteInfo(
                     airline: r.airline?.name,
-                    origin: r.origin.map { AirportRef(icao: $0.icao_code, iata: $0.iata_code,
-                                                      name: $0.name, municipality: $0.municipality) },
-                    destination: r.destination.map { AirportRef(icao: $0.icao_code, iata: $0.iata_code,
-                                                                name: $0.name, municipality: $0.municipality) })
+                    origin: r.origin.map(Self.airport),
+                    destination: r.destination.map(Self.airport))
             },
             { [self] in
                 let d: HexDBRoute = try await get("https://hexdb.io/api/v1/route/icao/\(callsign)")

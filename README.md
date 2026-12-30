@@ -88,20 +88,29 @@ launch works the same on a Mac that is offline or behind a filter that blocks Ap
 
 An app you compiled is never quarantined, so this path needs no notarisation.
 
-Needs Xcode 15 or newer.
+Needs Xcode 26 or newer.
 
 ```bash
 git clone https://github.com/darshjoshi/skyglance-mac.git
 cd skyglance-mac/app
-./build-app.sh
-open build/SkyGlance.app
+xcodebuild -project SkyGlance.xcodeproj -scheme SkyGlance -configuration Release \
+    -derivedDataPath DerivedData build
+open DerivedData/Build/Products/Release/SkyGlance.app
 ```
 
-> `swift run SkyGlance` **does not work.** It produces a bare executable with no `Info.plist`, and
-> macOS refuses notifications to a process with no bundle identity. `build-app.sh` is the only
-> supported path — the app will tell you so rather than crashing.
+Or open `app/SkyGlance.xcodeproj` in Xcode and press Run.
 
-**Requires macOS 13 Ventura or newer.** Release builds are universal (Apple silicon and Intel).
+With no Apple developer account the app is signed ad-hoc. It runs, but two things stay off: *Use My
+Location*, which macOS only offers to an app signed by a developer, and the widget, which can only
+read what the app writes when both are signed by the same team. To sign as yourself, copy
+`app/Config/Local.xcconfig.example` to `app/Config/Local.xcconfig` and put your team identifier in it.
+
+> `swift run SkyGlance` **does not work.** It produces a bare executable with no `Info.plist`, and
+> macOS refuses notifications to a process with no bundle identity. The app will tell you so rather
+> than crashing. `./build-app.sh` still wraps the SwiftPM build in a bundle and is what the published
+> releases are made with, but it leaves out the widget and the bundled typefaces.
+
+**Requires macOS 26 or newer.** Release builds are universal (Apple silicon and Intel).
 
 ---
 
@@ -181,12 +190,31 @@ Every one is free, keyless, and run by volunteers.
 | [hexdb.io](https://hexdb.io) | Types and routes (fallback) | Free |
 | [planespotters.net](https://www.planespotters.net) | Photographs | Photographer credit required |
 | [Open-Meteo](https://open-meteo.com) | Cloud cover and daylight | Free, non-commercial |
+| [Overture Maps](https://overturemaps.org) | Buildings around your spot, for the skyline and the map | **ODbL 1.0** — © OpenStreetMap contributors, Overture Maps Foundation |
+
+The buildings come from Overture's public map tiles, hosted on Amazon S3
+(`overturemaps-extras-us-west-2.s3.us-west-2.amazonaws.com`). They are fetched once for a spot and
+kept in `~/Library/Application Support/SkyGlance/surroundings`.
 
 **If you fork this, be polite.** These are volunteer-run services with no SLA and no funding. Keep
 the rate limiting, keep the caching, and put a real contact URL in the `User-Agent` — planespotters
 rejects generic ones outright, which is the whole reason that string exists.
 
 ---
+
+## Shortcuts, Focus and Control Center
+
+SkyGlance answers outside its own window too. None of these asks a flight feed for anything: they
+read what the app last saw.
+
+- **Shortcuts, Spotlight and Siri.** *What's Overhead* says the aircraft most worth looking up for
+  and where to look. *Pause or Resume Sky Alerts* and *Open SkyGlance* do what they say.
+- **Focus.** Under a Focus in System Settings, add the *Sky Alerts* filter and switch alerts off
+  for it. They come back when the Focus ends.
+- **Control Center.** Add the *Sky Alerts* switch to Control Center or the menu bar to pause cards
+  and notifications. The panel says when alerts are paused, and offers to resume them.
+
+Pausing stops the cards and notifications only. The sky is still watched and the logbook still kept.
 
 ## Privacy
 
@@ -209,6 +237,16 @@ sent to the feeds:   51.47,    -0.45
 
 Requests carry a 60 nm (111 km) radius, so a sub-kilometre shift in the centre changes which
 aircraft come back by well under 1% — the coarsening costs you nothing you can see.
+
+**A place name is looked up by Apple.** If you type a town or an address during setup instead of
+coordinates, that text goes to Apple Maps search to be turned into a position, the same as typing it
+into Maps. Typing coordinates, or using *Use My Location*, sends Apple nothing from SkyGlance.
+
+**The skyline costs one more disclosure, once.** To draw the buildings around you, the app
+downloads the map tiles that cover about 4 km around the same rounded position. No coordinate is
+sent, but which tiles were asked for tells the host, Amazon S3, your area to within a few
+kilometres. It happens once per spot; after that the buildings are read from your Mac. The skyline
+itself is worked out from your exact position, on your Mac.
 
 **The poll is continuous.** Every three seconds while the app runs. Even coarsened, that tells those
 services a neighbourhood and the hours your Mac is awake. Nothing identifies *you* — no account, no
@@ -243,23 +281,34 @@ location somewhere isn't possible.
 
 ```bash
 cd app
-swift test              # 189 tests, fully offline and deterministic
-./build-app.sh debug    # fast single-architecture build
+swift test              # fully offline and deterministic
+xcodebuild -project SkyGlance.xcodeproj -scheme SkyGlance -derivedDataPath DerivedData build
 ```
 
 There are no external package dependencies and the build needs no network.
 
-A menu bar panel cannot be screenshotted on a sleeping or headless display, so the app can render
-itself offscreen:
+The Xcode project is generated from `app/project.yml` by [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Change that file and run `xcodegen generate`, rather than editing the project in Xcode. A debug build
+has its own bundle identifier, so it keeps its own settings and logbook and runs beside an installed copy.
+
+The redesign's colours, typefaces and point cloud can be looked at on one page, with canned data:
 
 ```bash
-./build/SkyGlance.app/Contents/MacOS/SkyGlance --render out.png --dark \
-    --at "51.4700, -0.4543" --warmup 150
+APP=DerivedData/Build/Products/Debug/SkyGlance.app/Contents/MacOS/SkyGlance
+$APP --gallery
+$APP --gallery --gallery-time dusk --gallery-shape dome --gallery-shot gallery.png
 ```
 
-`--at` polls somewhere else without touching your settings, and `--warmup` waits long enough for the
-motion trails to accumulate — they are built from recorded polls and are invisible in a cold render.
-The screenshot at the top of this page was made with exactly that command.
+The app can open, take a picture of itself and quit, which is how the build is compared with the design:
+
+```bash
+$APP --window-shot window.png --window-mode dome --at "51.4700, -0.4543"
+$APP --window-shot panel.png --window-panel
+```
+
+`--window-mode` is `horizon`, `dome` or `map`. `--window-pick` chooses the first aircraft, as a click
+would. `--window-panel` pictures the menu bar panel instead of the window. `--at` looks at somewhere
+else without touching your settings. A run like this keeps no logbook and sends no alerts.
 
 `reference/` holds a dependency-free Node implementation of the same architecture. The Mac app does
 not use it and you do not need Node — see [reference/README.md](reference/README.md).

@@ -3,6 +3,7 @@
 // guesswork.
 //
 //   swift run skyprobe <lat> <lon> [minutes] [facing] [halfWidth]
+//   swift run skyprobe surroundings <lat> <lon>
 //
 // Omit facing and halfWidth to score the whole sky; supply them to model a
 // one-sided view, e.g. `skyprobe 51.47 -0.4543 5 90 110` for east ±110°.
@@ -10,6 +11,32 @@ import Foundation
 import OverheadKit
 
 let args = CommandLine.arguments
+
+// `skyprobe surroundings <lat> <lon>` fetches the buildings around a spot, as the
+// app does once for a new spot, and says what it found. Nothing is kept.
+if args.count >= 4, args[1] == "surroundings", let lat = Double(args[2]), let lon = Double(args[3]) {
+    let started = Date()
+    do {
+        let found = try await SurroundingsClient(folder: nil)
+            .surroundings(near: Coordinate(latitude: lat, longitude: lon))
+        let seconds = Date().timeIntervalSince(started)
+        print("release \(found.release), centre \(found.latitude), \(found.longitude), "
+              + String(format: "%.1f s", seconds))
+        print("\(found.buildingCount) buildings within \(Int(Surroundings.reachMetres)) m, "
+              + "\(Int(found.knownHeightShare * 100))% with a recorded height, \(found.points.count / 3) points")
+        print("skyline worth drawing: \(found.hasSkyline)")
+        for bearing in stride(from: 0.0, to: 360.0, by: 30.0) {
+            let window = stride(from: bearing - 15, to: bearing + 15, by: Surroundings.skylineStep)
+                .map { found.skylineElevation(bearingDegrees: $0) }
+            print(String(format: "  %3.0f°  highest %5.2f°  typical %5.2f°", bearing,
+                         window.max() ?? 0, window.sorted()[window.count / 2]))
+        }
+        exit(0)
+    } catch {
+        print("failed: \(error)")
+        exit(1)
+    }
+}
 guard args.count >= 3, let lat = Double(args[1]), let lon = Double(args[2]) else {
     print("usage: skyprobe <lat> <lon> [minutes] [facing] [halfWidth]")
     exit(1)

@@ -1,0 +1,4 @@
+// Copy to Local.xcconfig and fill in. Your team identifier is the ten characters
+// shown as "Team ID" on developer.apple.com/account, under Membership details.
+DEVELOPMENT_TEAM = ABCDE12345
+CODE_SIGN_IDENTITY = Apple Development

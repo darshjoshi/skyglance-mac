@@ -1,135 +1,165 @@
 import OverheadKit
+import PointCloud
 import SwiftUI
 
-/// The card that unfolds from the menu bar icon.
+/// The card that drops from the menu bar icon when something is worth looking
+/// up for.
 ///
-/// Ordered by what is useful in the sixty seconds the aircraft is actually
-/// overhead: where to look first, what it is second, everything else after.
+/// Points of light gather into the aircraft and turn. If a photograph of the
+/// real one is found, it fades in over them a few seconds later; if none is,
+/// the points keep turning, so the card never shows an empty frame.
+///
+/// Ordered by what is useful in the minute the aircraft is overhead: where to
+/// look first, what it is second.
 struct FlightPopupView: View {
     @ObservedObject var presenter: FlightPopupPresenter
 
     var body: some View {
         Group {
             if let content = presenter.content {
-                card(content)
+                FlightCard(content: content, isHovered: $presenter.isHovered) { presenter.openMainPanel() }
+                    // A new showing starts the arrival again, even for the same aircraft.
+                    .id(presenter.showingID)
                     .opacity(presenter.isRevealed ? 1 : 0)
-                    // Anchored at the top so it reads as unfolding *from* the
-                    // menu bar rather than fading in place. Skipped entirely
-                    // under Reduce Motion.
-                    .scaleEffect(presenter.isRevealed || presenter.prefersReducedMotion ? 1 : 0.90,
-                                 anchor: .top)
+                    // Anchored at the top so it reads as dropping from the menu
+                    // bar. Skipped under Reduce Motion.
+                    .scaleEffect(presenter.isRevealed || presenter.prefersReducedMotion ? 1 : 0.90, anchor: .top)
                     .offset(y: presenter.isRevealed || presenter.prefersReducedMotion ? 0 : -10)
             }
         }
-        .frame(width: FlightPopupPresenter.size.width,
-               height: FlightPopupPresenter.size.height,
-               alignment: .top)
+        .frame(width: FlightPopupPresenter.size.width, height: FlightPopupPresenter.size.height, alignment: .top)
     }
+}
 
-    private func card(_ content: FlightPopupContent) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            photo(content)
+struct FlightCard: View {
+    let content: FlightPopupContent
+    @Binding var isHovered: Bool
+    var onOpen: () -> Void
 
-            VStack(alignment: .leading, spacing: 3) {
-                // The headline is the instruction — "Look SE — Lufthansa" —
-                // because pointing your face is the only time-critical part.
-                Text(content.headline)
-                    .font(.system(size: 13, weight: .semibold))
-                    .lineLimit(1)
+    static let width: CGFloat = 356
+    static let skyHeight: CGFloat = 204
+    static let photoSize = CGSize(width: 240, height: 135)
+    /// How long the points have the card to themselves before a photo may cover them.
+    static let photoDelay: Duration = .milliseconds(2_900)
 
-                HStack(spacing: 5) {
-                    glyph(content)
-                    Text(content.typeLabel)
-                        .font(.system(size: 11, weight: .medium))
-                    if let op = content.operatorName {
-                        Text(op)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
+    private static let stars = CloudShapes.stars(count: 4_200, seed: 11)
+    private static let airliner = CloudShapes.airliner(count: 4_200)
+    private static let helicopter = CloudShapes.helicopter(count: 4_200)
+    private static let highWing = CloudShapes.lightPlane(count: 4_200)
+    private static let lowWing = CloudShapes.lightPlane(count: 4_200, lowWing: true)
+    private static let businessJet = CloudShapes.businessJet(count: 4_200)
 
-                if let route = content.route {
-                    Text(route)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-
-                Text(content.detail)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 9)
-            .padding(.bottom, 11)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private var model: CloudShape {
+        if let own = Hangar.shape(content.airframe, count: 4_200) { return own }
+        if content.isRotorcraft { return Self.helicopter }
+        switch content.build {
+        case .rotorcraft: return Self.helicopter
+        case .highWingPlane: return Self.highWing
+        case .lowWingPlane: return Self.lowWing
+        case .businessJet: return Self.businessJet
+        case .airliner: return Self.airliner
         }
-        .background(.regularMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.white.opacity(0.10), lineWidth: 0.5))
-        .contentShape(Rectangle())
-        .onTapGesture { presenter.openMainPanel() }
-        .onHover { presenter.isHovered = $0 }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(content.headline). \(content.typeLabel). \(content.detail)")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityHint("Opens the SkyGlance panel")
     }
 
-    /// Fixed height whether or not a photo ever arrives, so a late image
-    /// cross-fades in without the card resizing under the pointer.
-    private func photo(_ content: FlightPopupContent) -> some View {
+    /// The points have gathered into the aircraft.
+    @State private var hasFormed = false
+    /// The points have had their time, so a photo may show.
+    @State private var photoMayShow = false
+    @State private var photoLoaded = false
+
+    private var theme: SkyTheme { content.isNight ? .night : .day }
+    private var showsPhoto: Bool { photoMayShow && photoLoaded }
+
+    var body: some View {
+        let theme = self.theme
+        VStack(alignment: .leading, spacing: 0) {
+            sky(theme)
+            words(theme)
+        }
+        .frame(width: Self.width)
+        .background(theme.ground)
+        .foregroundStyle(theme.ink)
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.10), lineWidth: 0.5))
+        .environment(\.colorScheme, content.isNight ? .dark : .light)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([content.headline, content.name, content.sub, content.tag].compactMap { $0 }.joined(separator: ". "))
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens the SkyGlance window")
+        .task {
+            hasFormed = true
+            try? await Task.sleep(for: Self.photoDelay)
+            withAnimation(.easeInOut(duration: 0.9)) { photoMayShow = true }
+        }
+    }
+
+    private func sky(_ theme: SkyTheme) -> some View {
         ZStack {
-            Rectangle().fill(content.categoryTint.opacity(0.14))
-            if let url = content.photoURL, let parsed = URL(string: url) {
-                // Phase-based, with an animated transaction. The two-closure
-                // form does not animate its own placeholder→loaded swap, and a
-                // `.transition` on the outside fires when `photoURL` becomes
-                // non-nil — which is while the image is still loading, so the
-                // thing that faded in was the empty placeholder and the real
-                // pixels appeared abruptly a moment later.
-                AsyncImage(url: parsed,
-                           transaction: Transaction(animation: .easeInOut(duration: 0.3))) { phase in
+            theme.skyGradient
+            PointCloudView(shape: !hasFormed || showsPhoto ? Self.stars
+                               : model,
+                           colours: theme.modelColours, spin: 0.42, tilt: 0.42, travelTime: 1.5, pointSize: 2)
+                // Behind a photo the points are scenery, and step back.
+                .opacity(showsPhoto ? 0.4 : 1)
+            if let address = content.photoURL, let url = URL(string: address) {
+                AsyncImage(url: url) { phase in
                     if case .success(let image) = phase {
                         image.resizable().aspectRatio(contentMode: .fill)
+                            .onAppear { withAnimation(.easeInOut(duration: 0.9)) { photoLoaded = true } }
                     } else {
                         Color.clear
                     }
                 }
-            } else {
-                // Not a spinner: most aircraft resolve no photo at all, and a
-                // spinner that never resolves reads as broken.
-                Image(systemName: "airplane")
-                    .font(.system(size: 26, weight: .light))
-                    .foregroundStyle(content.categoryTint.opacity(0.45))
+                .frame(width: Self.photoSize.width, height: Self.photoSize.height)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .shadow(color: Color(hex: 0x091428).opacity(0.35), radius: 10, y: 6)
+                .opacity(showsPhoto ? 1 : 0)
+                .accessibilityHidden(true)
             }
         }
-        .frame(height: 104)
-        .frame(maxWidth: .infinity)
+        .frame(width: Self.width, height: Self.skyHeight)
         .clipped()
     }
 
-    /// The same silhouette the dome draws, rotated to the real heading — so the
-    /// shape you see here is the shape you are looking for up there.
-    private func glyph(_ content: FlightPopupContent) -> some View {
-        Canvas { context, size in
-            guard let track = content.trackDegrees else {
-                let d: CGFloat = 5
-                context.fill(Path(ellipseIn: CGRect(x: size.width / 2 - d / 2,
-                                                    y: size.height / 2 - d / 2,
-                                                    width: d, height: d)),
-                             with: .color(content.categoryTint))
-                return
+    private func words(_ theme: SkyTheme) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(content.headline)
+                .font(SkyFont.headline(29))
+                .lineLimit(1).minimumScaleFactor(0.7)
+            HStack(alignment: .top, spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    // The registration is the first thing to go when the name is long.
+                    ViewThatFits(in: .horizontal) {
+                        Text(content.name).lineLimit(1).fixedSize()
+                        Text(content.nameWithoutRegistration).lineLimit(1).fixedSize()
+                        Text(content.nameWithoutRegistration).lineLimit(1)
+                    }
+                    .font(SkyFont.text(15, weight: .semibold))
+                    Text(content.sub).font(SkyFont.text(13)).foregroundStyle(theme.mute).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let tag = content.tag {
+                    Text(tag)
+                        .font(SkyFont.text(12, weight: .semibold))
+                        .foregroundStyle(Color(hex: 0x0F1E33))
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(SkyTheme.amber, in: RoundedRectangle(cornerRadius: 6))
+                        .fixedSize()
+                }
             }
-            var g = context
-            g.translateBy(x: size.width / 2, y: size.height / 2)
-            g.rotate(by: .degrees(track))
-            g.fill(SkyDomeView.dart(size: 6), with: .color(content.categoryTint))
+            .padding(.top, 8)
+            if showsPhoto, let credit = content.photoCredit {
+                Text(credit).font(SkyFont.text(11)).foregroundStyle(theme.mute).lineLimit(1)
+                    .padding(.top, 7)
+                    .transition(.opacity)
+            }
         }
-        .frame(width: 14, height: 14)
+        .padding(.horizontal, 18)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

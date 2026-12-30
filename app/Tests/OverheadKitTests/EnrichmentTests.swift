@@ -202,3 +202,80 @@ final class EnrichmentCacheTests: XCTestCase {
         XCTAssertEqual(again?.registration, "G-CIVA")
     }
 }
+
+final class RoutePlausibilityTests: XCTestCase {
+    private let boston = AirportRef(icao: "KBOS", iata: "BOS", name: "Logan", municipality: "Boston",
+                                    latitude: 42.3643, longitude: -71.0052)
+    private let provincetown = AirportRef(icao: "KPVC", iata: "PVC", name: "Provincetown Municipal",
+                                          municipality: "Provincetown", latitude: 42.0719, longitude: -70.2214)
+    private let heathrow = AirportRef(icao: "EGLL", iata: "LHR", name: "Heathrow", municipality: "London",
+                                      latitude: 51.4706, longitude: -0.4619)
+    private let kennedy = AirportRef(icao: "KJFK", iata: "JFK", name: "John F Kennedy", municipality: "New York",
+                                     latitude: 40.6398, longitude: -73.7789)
+
+    func testARouteOnTheFarSideOfTheContinentIsNotThisAircrafts() {
+        // Seen live: a charter callsign over Los Angeles, looked up as Boston to Provincetown.
+        let route = RouteInfo(airline: "NetJets", origin: boston, destination: provincetown)
+        let losAngeles = Coordinate(latitude: 33.94, longitude: -118.40)
+        XCTAssertFalse(route.isPlausible(near: losAngeles))
+        let kept = route.checked(near: losAngeles)
+        XCTAssertEqual(kept.airline, "NetJets")
+        XCTAssertNil(kept.origin)
+        XCTAssertNil(kept.destination)
+    }
+
+    func testARouteIsKeptAtItsEndsAndAlongItsWay() {
+        let route = RouteInfo(airline: nil, origin: heathrow, destination: kennedy)
+        XCTAssertTrue(route.isPlausible(near: Coordinate(latitude: 51.5, longitude: -0.13)))
+        XCTAssertTrue(route.isPlausible(near: Coordinate(latitude: 40.77, longitude: -74.02)))
+        // Mid-Atlantic, well north of the straight line, as the tracks run.
+        XCTAssertTrue(route.isPlausible(near: Coordinate(latitude: 56, longitude: -35)))
+        XCTAssertFalse(route.isPlausible(near: Coordinate(latitude: 25.25, longitude: 55.36)))
+    }
+
+    func testAShortHopAllowsForHoldingAndDiversions() {
+        let route = RouteInfo(airline: nil, origin: boston, destination: provincetown)
+        XCTAssertTrue(route.isPlausible(near: Coordinate(latitude: 41.7, longitude: -70.3)))
+        // New York is 300 km off a 70 km route: near enough for a diversion.
+        XCTAssertTrue(route.isPlausible(near: Coordinate(latitude: 41.5, longitude: -72.5)))
+    }
+
+    func testAnAircraftLandingSomewhereElseIsNotOnThisRoute() {
+        // Seen live 2026-12-30: JBU1272 rolling out at LaGuardia, looked up as Richmond to Boston.
+        let richmond = AirportRef(icao: "KRIC", iata: "RIC", name: "Richmond", municipality: "Richmond",
+                                  latitude: 37.5052, longitude: -77.3197)
+        let route = RouteInfo(airline: "JetBlue Airways", origin: richmond, destination: boston)
+        let laGuardia = Coordinate(latitude: 40.7774, longitude: -73.8683)
+        XCTAssertTrue(route.isPlausible(near: laGuardia))
+        let onFinal = SeenAircraft(coordinate: laGuardia, altitudeFeet: 300, groundSpeedKnots: 133)
+        XCTAssertFalse(route.isPlausible(for: onFinal))
+        XCTAssertEqual(route.checked(for: onFinal).airline, "JetBlue Airways")
+        XCTAssertNil(route.checked(for: onFinal).destination)
+        // The same place at cruise is simply on the way.
+        XCTAssertTrue(route.isPlausible(for: SeenAircraft(coordinate: laGuardia, altitudeFeet: 33000, groundSpeedKnots: 450)))
+        // Low and fast is a jet passing, not one landing; no altitude says nothing.
+        XCTAssertTrue(route.isPlausible(for: SeenAircraft(coordinate: laGuardia, altitudeFeet: 2500, groundSpeedKnots: 300)))
+        XCTAssertTrue(route.isPlausible(for: SeenAircraft(coordinate: laGuardia, altitudeFeet: nil, groundSpeedKnots: 100)))
+        // On approach to its own destination, from 30 km out.
+        let nearBoston = Coordinate(latitude: 42.20, longitude: -71.25)
+        XCTAssertTrue(route.isPlausible(for: SeenAircraft(coordinate: nearBoston, altitudeFeet: 2800, groundSpeedKnots: 180)))
+    }
+
+    func testARouteWithNoKnownPositionsIsNotJudged() {
+        let route = RouteInfo(airline: nil, origin: AirportRef(icao: "EGLL", iata: nil),
+                              destination: AirportRef(icao: "KJFK", iata: nil))
+        XCTAssertTrue(route.isPlausible(near: Coordinate(latitude: -33.9, longitude: 151.2)))
+        XCTAssertEqual(route.checked(near: nil), route)
+    }
+
+    func testAirportPositionsAreReadFromTheLookup() throws {
+        let json = """
+        {"response":{"flightroute":{"airline":{"name":"X"},
+          "origin":{"icao_code":"KBOS","iata_code":"BOS","name":"Logan","municipality":"Boston","latitude":42.3643,"longitude":-71.0052},
+          "destination":{"icao_code":"KPVC","iata_code":"PVC","name":"P","municipality":"Provincetown"}}}}
+        """
+        let decoded = try JSONDecoder().decode(ADSBDBRouteResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.response.flightroute?.origin?.latitude, 42.3643)
+        XCTAssertNil(decoded.response.flightroute?.destination?.longitude)
+    }
+}

@@ -64,7 +64,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key>     <string>APPL</string>
     <key>CFBundleShortVersionString</key> <string>${VERSION}</string>
     <key>CFBundleVersion</key>         <string>${VERSION}</string>
-    <key>LSMinimumSystemVersion</key>  <string>13.0</string>
+    <key>LSMinimumSystemVersion</key>  <string>26.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.travel</string>
     <!-- False on a signed build, true on an ad-hoc one — see $LSUIELEMENT above.
          Either way AgentDelegate calls setActivationPolicy(.accessory) at

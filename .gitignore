@@ -5,6 +5,11 @@ Package.resolved
 
 # build-app.sh output
 build/
+
+# Xcode: per-person state, and the signing team each person fills in for themselves
+xcuserdata/
+DerivedData/
+Local.xcconfig
 *.zip
 
 # Runtime caches (server.mjs writes .cache/, the Mac app writes to

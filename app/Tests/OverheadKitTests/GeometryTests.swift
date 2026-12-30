@@ -5,6 +5,28 @@ final class GeometryTests: XCTestCase {
     let observer = Coordinate(latitude: 51.0, longitude: 0.0)
     let kmPerDegreeLatitude = 111.195
 
+    func testAircraftAreLevelInTheHorizonView() {
+        // Due north of the observer, whatever way it flies it is drawn level.
+        XCTAssertEqual(sighting(northKm: 10, altitudeFeet: 5000, trackDegrees: 90).horizonHeadingDegrees, 90)
+        XCTAssertEqual(sighting(northKm: 10, altitudeFeet: 5000, trackDegrees: 270).horizonHeadingDegrees, 270)
+        // Coming almost straight at the observer used to point it at the ground.
+        XCTAssertEqual(sighting(northKm: 10, altitudeFeet: 5000, trackDegrees: 170).horizonHeadingDegrees, 90)
+        XCTAssertEqual(sighting(northKm: 10, altitudeFeet: 5000, trackDegrees: 200).horizonHeadingDegrees, 270)
+        XCTAssertNil(sighting(northKm: 10, altitudeFeet: 5000).horizonHeadingDegrees)
+    }
+
+    func testAMadeUpAddressIsNotWrittenBesideAnAircraft() throws {
+        func label(_ json: String) throws -> String {
+            let aircraft = try JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))
+            return try XCTUnwrap(Sighting(aircraft: aircraft, observer: observer, sources: ["test"])).label
+        }
+        let place = "\"lat\":\(observer.latitude),\"lon\":\(observer.longitude),\"alt_baro\":3000"
+        XCTAssertEqual(try label("{\"hex\":\"~2acdf1\",\(place),\"t\":\"P28A\"}"), "P28A")
+        XCTAssertEqual(try label("{\"hex\":\"~2acdf1\",\(place)}"), "No ID")
+        XCTAssertEqual(try label("{\"hex\":\"a1b2c3\",\(place)}"), "A1B2C3")
+        XCTAssertEqual(try label("{\"hex\":\"~2acdf1\",\(place),\"r\":\"N123AB\"}"), "N123AB")
+    }
+
     /// Build a Sighting directly from synthetic values, bypassing the wire format.
     private func sighting(northKm: Double = 0, eastKm: Double = 0, altitudeFeet: Double,
                           speedKnots: Double? = nil, trackDegrees: Double? = nil,
@@ -20,6 +42,44 @@ final class GeometryTests: XCTestCase {
         """
         let aircraft = try! JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))
         return Sighting(aircraft: aircraft, observer: observer, sources: ["test"])!
+    }
+
+    func testAHelicopterIsKnownByItsTypeWhenItSendsNoCategory() throws {
+        func plane(_ extra: String) throws -> Sighting {
+            let json = "{\"hex\":\"abc123\",\"lat\":51.01,\"lon\":0,\"alt_baro\":900\(extra)}"
+            let aircraft = try JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))
+            return try XCTUnwrap(Sighting(aircraft: aircraft, observer: observer, sources: ["test"]))
+        }
+        XCTAssertTrue(try plane(",\"t\":\"B407\"").isRotorcraft)
+        XCTAssertTrue(try plane(",\"category\":\"A7\"").isRotorcraft)
+        XCTAssertFalse(try plane(",\"t\":\"B738\"").isRotorcraft)
+        XCTAssertFalse(try plane("").isRotorcraft)
+    }
+
+    func testTheBuildOfAnAircraftFollowsItsTypeThenItsWeightClass() throws {
+        func plane(_ extra: String) throws -> Sighting {
+            let json = "{\"hex\":\"abc123\",\"lat\":51.01,\"lon\":0,\"alt_baro\":900\(extra)}"
+            let aircraft = try JSONDecoder().decode(Aircraft.self, from: Data(json.utf8))
+            return try XCTUnwrap(Sighting(aircraft: aircraft, observer: observer, sources: ["test"]))
+        }
+        // A Piper Cherokee has its wing underneath and a Cessna 172 has it on top.
+        XCTAssertEqual(try plane(",\"t\":\"P28A\",\"category\":\"A1\"").build, .lowWingPlane)
+        XCTAssertEqual(try plane(",\"t\":\"SR22\"").build, .lowWingPlane)
+        XCTAssertEqual(try plane(",\"t\":\"C172\"").build, .highWingPlane)
+        XCTAssertEqual(try plane(",\"category\":\"A1\"").build, .highWingPlane)
+        XCTAssertEqual(try plane(",\"t\":\"C56X\",\"category\":\"A1\"").build, .businessJet)
+        XCTAssertEqual(try plane(",\"t\":\"B407\",\"category\":\"A1\"").build, .rotorcraft)
+        XCTAssertEqual(try plane(",\"t\":\"B738\",\"category\":\"A3\"").build, .airliner)
+        XCTAssertEqual(try plane("").build, .airliner)
+        // No code is in two lists.
+        let lists = [Sighting.businessJetTypes, Sighting.lowWingTypes, Sighting.highWingTypes, Sighting.rotorcraftTypes]
+        XCTAssertEqual(lists.reduce(0) { $0 + $1.count }, lists.reduce(Set<String>()) { $0.union($1) }.count)
+    }
+
+    func testATestOutageIsOffUnlessAsked() {
+        XCTAssertNil(OutageProtocol.span(from: nil))
+        XCTAssertNil(OutageProtocol.span(from: "soon"))
+        XCTAssertEqual(OutageProtocol.span(from: "20-80"), 20...80)
     }
 
     func testElevationAt45Degrees() {

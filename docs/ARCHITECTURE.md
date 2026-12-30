@@ -3,8 +3,11 @@
 **Target:** a macOS app with a live preview and a widget, answering "what is flying overhead?"
 Builds on the measured findings in [OVERHEAD-DETECTION.md](./OVERHEAD-DETECTION.md).
 
-**Requires** macOS 13 or newer to run, and Xcode 15 or newer to build. Developed against Xcode 26.6,
-Swift 6.3.3, macOS 27.0. There are no external package dependencies.
+**Requires** macOS 26 or newer to run, and Xcode 26 or newer to build. Developed against Xcode 27.1,
+Swift 6.4, macOS 27.0. There are no external package dependencies.
+
+The app, its widget and (later) its controls are built by the Xcode project in `app/`, generated from
+`app/project.yml`. `Package.swift` builds the same sources for `swift test`.
 
 ---
 

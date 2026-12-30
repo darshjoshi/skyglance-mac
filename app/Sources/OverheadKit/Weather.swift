@@ -44,7 +44,7 @@ public actor WeatherClient {
     public init() {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 8
-        self.session = URLSession(configuration: config)
+        self.session = URLSession(configuration: config.allowingTestOutage())
     }
 
     public func conditions(at coordinate: Coordinate) async -> SkyConditions? {
